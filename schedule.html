@@ -1,0 +1,748 @@
+<!-- ========================================================================= -->
+<!-- [schedule.html - Smart Timetable Pro v4.4.0]                              -->
+<!-- 1. ตารางเรียนรายห้อง (วิชาการ + กิจกรรมพัฒนาผู้เรียน + ซ่อมเสริม ผ/มผ)     -->
+<!-- 2. ตารางสอนครูผู้สอนรายบุคคล + พิมพ์รายห้อง/รายครู/ทั้งโรงเรียน             -->
+<!-- 3. เช็คภาระโหลดงานสอนครู (Workload Analyzer + พิมพ์รายงาน A4)             -->
+<!-- 4. ระบบจัดครูสอนแทน & แลกคาบอัจฉริยะ (กันจ่ายซ้อน + แนะนำตามโหลดงาน)       -->
+<!-- ========================================================================= -->
+<style>
+  .sch-grid { width: 100%; border-collapse: collapse; font-size: 11.5px; text-align: center; color: #1e293b; }
+  .sch-grid th, .sch-grid td { border: 1px solid #cbd5e1; padding: 4px; vertical-align: middle; }
+  .sch-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #0284c7;
+    border-radius: 7px;
+    padding: 4px 6px;
+    text-align: left;
+    cursor: grab;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    user-select: none;
+  }
+  .sch-card:active { cursor: grabbing; }
+  .sch-card-activity { border-left-color: #059669 !important; background: #f0fdf4; }
+  .sch-card-remedial { border-left-color: #ea580c !important; background: #fff7ed; }
+  .sch-card.locked-card { border-left: 4px solid #d97706 !important; background: #fffbeb; box-shadow: inset 0 0 0 1px #fcd34d; }
+  .sch-badge { display: inline-block; font-size: 9.5px; font-weight: 700; padding: 0 5px; border-radius: 999px; line-height: 1.5; margin-top: 2px; width: fit-content; }
+  .sch-badge-act { background: #dcfce7; color: #166534; }
+  .sch-badge-rem { background: #ffedd5; color: #9a3412; }
+  .sch-badge-lock { background: #fef3c7; color: #92400e; }
+  .sch-cell-drop { min-height: 58px; height: 60px; background: #f8fafc; transition: background 0.15s; min-width: 112px; }
+  .sch-cell-drop.drag-over { background: #dcfce7 !important; border: 2px dashed #10b981 !important; }
+  .sch-tab-btn { padding: 6px 12px; font-size: 12px; font-weight: 700; border-radius: 9px; transition: all 0.18s; border: 1px solid transparent; }
+  .sch-tab-btn.active { background: #0284c7; color: #fff; border-color: #0369a1; box-shadow: 0 2px 5px rgba(2, 132, 199, 0.28); }
+  .sch-tab-btn.inactive { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  .sch-tab-btn.inactive:hover { background: #e2e8f0; }
+  .sch-action { border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 8px; background: #fff; font-weight: 700; color: #334155; cursor: pointer; transition: all 0.15s; }
+  .sch-action:hover { background: #f8fafc; border-color: #94a3b8; }
+  .sch-primary { background: #4f46e5; color: #fff; border-color: #4338ca; }
+  .sch-primary:hover { background: #4338ca; }
+  .sch-indigo { background: #0f766e; color: #fff; border-color: #115e59; }
+  .sch-indigo:hover { background: #115e59; }
+  .sch-save { background: #059669; color: #fff; border-color: #047857; }
+  .sch-save:hover { background: #047857; }
+  .sch-selected { outline: 2px solid #4f46e5; background: #eef2ff !important; }
+  .sch-card:disabled { opacity: 0.58; cursor: default; }
+  .sch-grid th { background: #eef2ff; }
+  .sch-print-heading { text-align: center; margin-bottom: 12px; }
+  .sch-print-heading h2 { font-weight: 800; font-size: 16px; color: #0f172a; }
+  .sch-lunch { background: #fff7ed; color: #9a3412; font-weight: 700; }
+  .sch-signatures { margin-top: 20px; text-align: center; font-size: 12px; line-height: 1.6; }
+  .sch-error { padding: 4px 6px; color: #b91c1c; background: #fef2f2; border-radius: 6px; margin-bottom: 3px; }
+  .sch-warning { padding: 4px 6px; color: #92400e; background: #fffbeb; border-radius: 6px; margin-bottom: 3px; }
+  .sch-dialog-content label { display: block; margin: 8px 0; font-size: 12px; font-weight: 700; color: #334155; }
+  .sch-dialog-content input:not([type=checkbox]), .sch-dialog-content select { border: 1px solid #cbd5e1; border-radius: 7px; padding: 7px 9px; display: block; width: 100%; font-weight: 500; margin-top: 3px; }
+  .sch-dialog-content p { font-size: 12px; color: #475569; }
+  .sch-plan-table { width: 100%; min-width: 640px; font-size: 12px; border-collapse: collapse; }
+  .sch-plan-table td, .sch-plan-table th { padding: 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+  .sch-plan-table input[type=number] { min-width: 72px; }
+  .sch-palette-group { font-size: 11px; font-weight: 800; padding: 5px 8px; border-radius: 7px; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
+  @media (max-width: 767px) {
+    #schTabContent_master > .p-3 { max-height: 46dvh; overflow: auto; }
+    .sch-cell-drop { min-width: 120px; }
+    #schDialog input, #schDialog select { font-size: 16px; }
+  }
+</style>
+
+<div id="page-schedule" class="page-section hidden flex-1 flex flex-col h-full overflow-hidden bg-slate-100">
+
+  <!-- แถบหัวเรื่อง + ปุ่มสลับ 4 แท็บ -->
+  <header class="bg-white px-5 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center shadow-xs z-10 shrink-0 gap-2">
+    <div>
+      <h1 class="text-base md:text-lg font-extrabold text-slate-800 flex items-center gap-2">
+        <i class="fas fa-calendar-alt text-cyan-600"></i>
+        <span>จัดตารางเรียน–ตารางสอน ภาระงานครู &amp; จัดครูสอนแทน</span>
+      </h1>
+      <p class="text-[11px] text-slate-500">รองรับวิชาการ + กิจกรรมพัฒนาผู้เรียน + ซ่อมเสริม (ไม่มีหน่วยกิต • ผ/มผ) • ล็อกคาบ 🔒 • จัดอัตโนมัติ • เช็คภาระงานครู • หาครูว่างสอนแทน</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+      <div class="flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1 border border-slate-200">
+        <button type="button" id="tabBtn_class" onclick="switchSchTab('class')" class="sch-tab-btn active">
+          <i class="fas fa-users mr-1"></i>ตารางเรียน (ชั้น)
+        </button>
+        <button type="button" id="tabBtn_teacher" onclick="switchSchTab('teacher')" class="sch-tab-btn inactive">
+          <i class="fas fa-chalkboard-teacher mr-1"></i>ตารางสอน (ครู)
+        </button>
+        <button type="button" id="tabBtn_workload" onclick="switchSchTab('workload')" class="sch-tab-btn inactive">
+          <i class="fas fa-chart-bar mr-1"></i>ภาระงานสอนครู
+        </button>
+        <button type="button" id="tabBtn_substitute" onclick="switchSchTab('substitute')" class="sch-tab-btn inactive">
+          <i class="fas fa-exchange-alt mr-1"></i>จัดสอนแทน / แลกคาบ
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== TAB 1 & 2: ตารางเรียนรายห้อง / ตารางสอนครู ==================== -->
+  <div id="schTabContent_master" class="flex-1 flex flex-col overflow-hidden">
+    <div class="p-3 shrink-0 space-y-2 bg-white border-b border-slate-200">
+      <div class="flex flex-wrap gap-2 items-center text-xs">
+        <select id="schYearSelect" onchange="loadScheduleMasterData(false)" class="border border-slate-300 rounded-lg px-2 py-1.5 font-bold">
+          <option>2568</option><option selected>2569</option><option>2570</option><option>2571</option>
+        </select>
+        <select id="schTermSelect" onchange="loadScheduleMasterData(false)" class="border border-slate-300 rounded-lg px-2 py-1.5 font-bold">
+          <option value="1">ภาคเรียนที่ 1</option><option value="2">ภาคเรียนที่ 2</option>
+        </select>
+        <select id="schClassFilter" onchange="schSelectedCode='';renderScheduleGrid()" class="border border-cyan-400 bg-cyan-50/40 rounded-lg px-2.5 py-1.5 font-extrabold text-cyan-900"></select>
+        <select id="schTeacherFilter" onchange="renderScheduleGrid()" class="hidden border border-indigo-400 bg-indigo-50/40 rounded-lg px-2.5 py-1.5 font-extrabold text-indigo-900"></select>
+
+        <button type="button" onclick="schEditPlans()" class="sch-action" title="กำหนดคาบวิชาการ กิจกรรมพัฒนาผู้เรียน ซ่อมเสริม ครูผู้สอน และห้องพิเศษ">
+          <i class="fas fa-sliders-h text-indigo-600 mr-1"></i>แผนคาบ / กิจกรรม / ซ่อมเสริม
+        </button>
+        <button type="button" onclick="schOpenSchoolActivityPin()" class="sch-action" title="ปักหมุดและล็อกคาบกิจกรรม เช่น ลูกเสือ ชุมนุม ซ่อมเสริม พร้อมกันทุกชั้น">
+          <i class="fas fa-thumbtack text-amber-600 mr-1"></i>ล็อกคาบกิจกรรมทั้งโรงเรียน
+        </button>
+        <button type="button" onclick="schEditConfig()" class="sch-action">
+          <i class="fas fa-clock text-slate-600 mr-1"></i>ตั้งค่าเวลาเรียน
+        </button>
+        <button type="button" onclick="loadScheduleMasterData(true)" class="sch-action">
+          <i class="fas fa-sync-alt mr-1"></i>โหลดล่าสุด
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 items-center text-xs">
+        <button type="button" onclick="autoGenerateSchedule()" class="sch-action sch-primary">
+          <i class="fas fa-magic mr-1"></i>จัดห้องนี้อัตโนมัติ (ไม่ย้ายคาบล็อก 🔒)
+        </button>
+        <button type="button" onclick="autoGenerateAllClasses()" class="sch-action sch-indigo">
+          <i class="fas fa-school mr-1"></i>จัดอัตโนมัติทั้งโรงเรียน
+        </button>
+        <button type="button" onclick="clearUnlockedSchedule()" class="sch-action text-rose-700">
+          <i class="fas fa-eraser mr-1"></i>ล้างคาบไม่ล็อก
+        </button>
+        <button type="button" onclick="schCheck()" class="sch-action">
+          <i class="fas fa-check-double text-emerald-600 mr-1"></i>ตรวจตาราง
+        </button>
+        <button type="button" onclick="saveScheduleToBackend()" class="sch-action sch-save">
+          <i class="fas fa-save mr-1"></i>บันทึกห้องนี้
+        </button>
+        <button type="button" id="btnSaveAllDirtySch" onclick="saveAllDirtySchedules()" class="hidden sch-action bg-emerald-700 text-white border-emerald-800 hover:bg-emerald-800">
+          <i class="fas fa-cloud-upload-alt mr-1"></i>บันทึกทุกห้องที่แก้ไข
+        </button>
+        <span class="mx-0.5 text-slate-300">|</span>
+        <button type="button" onclick="printCurrentSchedule()" class="sch-action">
+          <i class="fas fa-print text-blue-600 mr-1"></i>พิมพ์ตารางนี้
+        </button>
+        <button type="button" onclick="printAllClassSchedules()" class="sch-action">
+          <i class="fas fa-layer-group text-blue-600 mr-1"></i>พิมพ์ตารางเรียนทุกชั้น
+        </button>
+        <button type="button" onclick="printAllTeacherSchedules()" class="sch-action">
+          <i class="fas fa-user-tie text-indigo-600 mr-1"></i>พิมพ์ตารางสอนครูทุกคน
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div id="schPlanSummaryBar" class="flex flex-wrap items-center gap-1.5"></div>
+        <div id="schSaveStatus" role="status" class="font-semibold text-slate-600">เปิดหน้านี้เพื่อโหลดตาราง</div>
+      </div>
+
+      <details class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50">
+        <summary class="cursor-pointer font-bold text-slate-700">ผลการตรวจตาราง / จุดชนเวลา (คลิกดูรายละเอียด)</summary>
+        <div id="schCheckResults" role="status" class="max-h-40 overflow-auto mt-2">กรุณากด "ตรวจตาราง"</div>
+      </details>
+    </div>
+
+    <div class="flex-1 overflow-auto p-3 flex flex-col lg:flex-row gap-3 min-h-0">
+      <div id="schLeftPaletteBox" class="w-full lg:w-72 bg-white rounded-xl border border-slate-200 flex flex-col shrink-0 max-h-52 lg:max-h-full shadow-2xs">
+        <div class="p-2.5 bg-slate-800 text-white text-xs rounded-t-xl">
+          <div class="font-extrabold"><i class="fas fa-book-open mr-1 text-cyan-300"></i>รายวิชา กิจกรรมฯ &amp; ซ่อมเสริม</div>
+          <div class="text-[10px] text-slate-300 mt-0.5">คลิกเลือกวิชาแล้วแตะช่องคาบ หรือลากวาง (คาบที่วางเองจะล็อก 🔒 อัตโนมัติ)</div>
+        </div>
+        <div id="schUnassignedBox" class="p-2 space-y-1.5 overflow-y-auto flex-1"></div>
+      </div>
+
+      <div class="flex-1 bg-white rounded-xl border border-slate-200 min-w-0 shadow-2xs overflow-auto p-3">
+        <div id="schGridContainer">กำลังโหลดตาราง...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 3: เช็คภาระโหลดงานของครู (Teacher Workload) ==================== -->
+  <div id="schTabContent_workload" class="hidden flex-1 overflow-y-auto p-4 md:p-5 space-y-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <i class="fas fa-chart-bar text-indigo-600"></i>
+            <span>วิเคราะห์ภาระงานสอนของครูผู้สอน (Teacher Workload)</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">แยกคาบวิชาการ / กิจกรรมพัฒนาผู้เรียน (ผ/มผ) / ซ่อมเสริม (ผ/มผ) พร้อมตรวจคาบสอนติดกันและเกณฑ์ภาระงาน สพฐ.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="flex items-center gap-1 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+            ขั้นต่ำ <input id="schWlMin" type="number" min="1" max="40" value="18" onchange="onWorkloadThresholdChange()" class="w-12 text-center rounded border border-slate-300 px-1 py-0.5 bg-white"> คาบ
+          </label>
+          <label class="flex items-center gap-1 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+            สูงสุด <input id="schWlMax" type="number" min="1" max="40" value="25" onchange="onWorkloadThresholdChange()" class="w-12 text-center rounded border border-slate-300 px-1 py-0.5 bg-white"> คาบ
+          </label>
+          <label class="flex items-center gap-1 font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1">
+            ติดกันไม่เกิน <input id="schWlConsec" type="number" min="1" max="8" value="4" onchange="onWorkloadThresholdChange()" class="w-11 text-center rounded border border-slate-300 px-1 py-0.5 bg-white"> คาบ
+          </label>
+          <button type="button" onclick="printWorkloadReport()" class="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 font-bold shadow-xs">
+            <i class="fas fa-print mr-1"></i>พิมพ์รายงานภาระงานครู (A4)
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div id="schWorkloadKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+
+      <!-- Search & Filter -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <input id="schWlSearch" type="text" oninput="renderWorkloadTab()" placeholder="🔍 ค้นหาชื่อครู..." class="border border-slate-300 rounded-lg px-3 py-1.5 w-56">
+        <select id="schWlStatusFilter" onchange="renderWorkloadTab()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold">
+          <option value="ALL">แสดงครูทุกคน</option>
+          <option value="OVER">🔴 เฉพาะครูโหลดเกินเกณฑ์</option>
+          <option value="UNDER">🟡 เฉพาะครูต่ำกว่าเกณฑ์ / ยังไม่มีคาบ</option>
+          <option value="OK">🟢 เฉพาะครูภาระงานเหมาะสม</option>
+          <option value="CONSEC">⚠️ เฉพาะครูสอนติดกันเกินกำหนด</option>
+        </select>
+      </div>
+
+      <!-- Workload Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-xs text-center border-collapse">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
+            <tr>
+              <th class="py-2.5 px-3 text-left">ครูผู้สอน</th>
+              <th class="py-2.5 px-2 bg-sky-50/70 text-sky-900">วิชาการ</th>
+              <th class="py-2.5 px-2 bg-emerald-50/70 text-emerald-900">กิจกรรมฯ<div class="text-[9px] font-normal">(ผ/มผ)</div></th>
+              <th class="py-2.5 px-2 bg-orange-50/70 text-orange-900">ซ่อมเสริม<div class="text-[9px] font-normal">(ผ/มผ)</div></th>
+              <th class="py-2.5 px-2 bg-indigo-50/70 text-indigo-900">รวม/สัปดาห์</th>
+              <th class="py-2.5 px-1.5">จ.</th>
+              <th class="py-2.5 px-1.5">อ.</th>
+              <th class="py-2.5 px-1.5">พ.</th>
+              <th class="py-2.5 px-1.5">พฤ.</th>
+              <th class="py-2.5 px-1.5">ศ.</th>
+              <th class="py-2.5 px-2">ติดกันสูงสุด</th>
+              <th class="py-2.5 px-2">คาบว่าง</th>
+              <th class="py-2.5 px-2">สถานะ</th>
+              <th class="py-2.5 px-2">ตารางครู</th>
+            </tr>
+          </thead>
+          <tbody id="schWorkloadTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 4: ระบบจัดครูสอนแทน & แลกคาบอัจฉริยะ ==================== -->
+  <div id="schTabContent_substitute" class="hidden flex-1 overflow-y-auto p-4 md:p-5 space-y-5">
+    <div class="bg-white rounded-2xl shadow-xs border border-rose-200 overflow-hidden">
+      <div class="bg-gradient-to-r from-rose-600 to-orange-500 px-5 py-3 text-white flex flex-wrap justify-between items-center gap-2">
+        <h3 class="font-extrabold text-sm flex items-center gap-2">
+          <i class="fas fa-exchange-alt"></i>
+          <span>SMART TEACHING EXCHANGE • ค้นหาครูว่างสอนแทน &amp; แลกคาบอัจฉริยะ</span>
+        </h3>
+        <span class="text-[11px] bg-white/20 px-2.5 py-0.5 rounded-full font-semibold">ตรวจตารางจริง + กันจ่ายสอนแทนซ้อน + เรียงตามภาระงานวันนั้น</span>
+      </div>
+
+      <div class="p-5 grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <!-- ฝั่งซ้าย: ข้อมูลครูที่ไม่อยู่ & ตารางสอนทั้งวันของครูผู้ลา -->
+        <div class="space-y-3.5">
+          <div class="font-extrabold text-slate-800 text-sm border-b border-slate-200 pb-1.5 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-full bg-rose-600 text-white inline-flex items-center justify-center text-[11px]">1</span>
+            <span>เลือกวันที่และครูประจำวิชาที่ไม่อยู่ / ขอแลกคาบ</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">วันที่ลา / วันที่แลกคาบ</label>
+              <input type="date" id="subDate" onchange="autoDetectDayOfWeekFromDate()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold outline-none focus:border-rose-500">
+              <div id="subDateWarn" class="text-[10px] font-bold text-rose-600 mt-0.5 hidden"></div>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">รูปแบบรายการ</label>
+              <select id="subTypeMode" onchange="toggleSubTypeMode()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold outline-none focus:border-rose-500">
+                <option value="SUBSTITUTE">จัดครูสอนแทน (กรณีลา/ไปราชการ)</option>
+                <option value="SWAP">สลับคาบเรียน (แลกคาบกันเอง)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">ชื่อครูประจำวิชาที่ไม่อยู่</label>
+              <select id="subAbsentTeacher" onchange="fetchTeacherScheduleForDay()" class="w-full border border-rose-300 rounded-lg px-3 py-1.5 outline-none font-bold text-rose-800 bg-rose-50"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">วันในสัปดาห์</label>
+              <select id="subDayOfWeek" onchange="fetchTeacherScheduleForDay()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold outline-none">
+                <option value="จ.">วันจันทร์</option>
+                <option value="อ.">วันอังคาร</option>
+                <option value="พ.">วันพุธ</option>
+                <option value="พฤ.">วันพฤหัสบดี</option>
+                <option value="ศ.">วันศุกร์</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- ตารางสอนทั้งวันของครูผู้ลา (คลิกเลือกคาบที่ต้องฝากสอนได้เลย) -->
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-700"><i class="fas fa-calendar-day text-rose-500 mr-1"></i>คาบสอนของครูผู้ลาในวันนั้น (คลิกเพื่อหาครูว่างทันที)</span>
+              <span id="subAbsentDaySummary" class="text-[11px] font-bold text-slate-500"></span>
+            </div>
+            <div id="subAbsentDayCards" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <div class="md:col-span-2">
+              <label class="block font-bold text-slate-600 mb-1">คาบเรียนที่ต้องการฝากสอน</label>
+              <select id="subTargetPeriodSelect" onchange="onSelectTargetPeriod()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold outline-none bg-slate-50"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">ชั้นเรียน</label>
+              <input type="text" id="subHiddenClass" placeholder="เช่น ป.6/1" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold text-blue-700">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">รายวิชาที่ฝากสอน</label>
+              <input type="text" id="subHiddenSubject" placeholder="เช่น ภาษาไทย" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 font-bold">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">สาเหตุการลา / หมายเหตุ</label>
+              <input type="text" id="subReason" placeholder="เช่น ไปราชการ สพป., ลาป่วย" class="w-full border border-slate-300 rounded-lg px-3 py-1.5">
+            </div>
+          </div>
+        </div>
+
+        <!-- ฝั่งขวา: สแกนหาครูว่างอัจฉริยะและมอบหมาย -->
+        <div class="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col justify-between">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+              <div class="font-extrabold text-slate-800 text-sm flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center text-[11px]">2</span>
+                <span>ค้นหาครูที่ว่าง &amp; มอบหมายสอนแทน</span>
+              </div>
+              <button type="button" onclick="scanForAvailableTeachers(event)" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 font-bold shadow-2xs">
+                <i class="fas fa-radar mr-1"></i>สแกนหาครูว่างคาบนี้
+              </button>
+            </div>
+
+            <div class="rounded-xl border border-emerald-200 bg-white p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-emerald-900"><i class="fas fa-user-check mr-1"></i>ครูที่ว่างในคาบนี้ (เรียงจากครูที่วันนั้นสอนน้อยสุด)</span>
+                <span id="subAvailCountBadge" class="text-[11px] font-bold text-emerald-700"></span>
+              </div>
+              <div id="subAvailableTags" class="flex flex-wrap gap-1.5 min-h-[36px] items-center text-slate-400">
+                คลิกเลือกคาบด้านซ้าย หรือกดปุ่ม "สแกนหาครูว่างคาบนี้"
+              </div>
+              <details id="subBusyDetailsWrap" class="hidden pt-1 border-t border-slate-100 text-[11px] text-slate-500">
+                <summary class="cursor-pointer font-semibold">ดูรายชื่อครูที่ไม่ว่าง / ติดสอนแทน / ลาวันเดียวกัน</summary>
+                <div id="subBusyDetailsList" class="mt-1.5 space-y-1 max-h-28 overflow-y-auto"></div>
+              </details>
+            </div>
+
+            <div id="substituteModeDiv">
+              <label class="block font-bold text-slate-700 mb-1">ครูผู้รับมอบหมายสอนแทน</label>
+              <select id="subTargetTeacher" class="w-full border border-emerald-400 rounded-lg px-3 py-2 outline-none font-bold text-emerald-900 bg-white text-sm"></select>
+            </div>
+
+            <div id="swapModeDiv" class="hidden space-y-2.5">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">ครูท่านที่ 2 ที่ขอสลับคาบด้วย</label>
+                <select id="swapTargetTeacher" class="w-full border border-indigo-400 rounded-lg px-3 py-1.5 outline-none font-bold text-indigo-800 bg-white"></select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">คาบเรียนของครูท่านที่ 2 ที่นำมาสลับ</label>
+                <input type="text" id="swapTargetDesc" placeholder="เช่น วันพุธ คาบ 3 (คณิตศาสตร์ ป.6/1)" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200 flex justify-end">
+            <button type="button" onclick="saveSubstituteRequest()" class="w-full md:w-auto px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-extrabold shadow-xs transition flex items-center justify-center gap-2 text-xs">
+              <i class="fas fa-save"></i> บันทึกรายการสอนแทน / แลกคาบ
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ตารางประวัติการจัดสอนแทนและแลกคาบ + ปุ่มพิมพ์ใบสั่งสอนแทน A4 -->
+    <div class="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+      <div class="bg-slate-800 text-white px-5 py-3 flex justify-between items-center text-xs font-bold">
+        <span><i class="fas fa-history text-amber-400 mr-1.5"></i>ทะเบียนประวัติการจัดสอนแทนและแลกคาบเรียน (พร้อมพิมพ์บันทึกข้อความ A4)</span>
+        <button type="button" onclick="loadSubstituteRecordsList()" class="bg-white/10 hover:bg-white/20 px-3 py-1 rounded-lg transition">
+          <i class="fas fa-sync-alt mr-1"></i>โหลดรายการ
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-center border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b text-slate-600 font-bold">
+              <th class="py-2.5 px-3 w-28">วันที่</th>
+              <th class="py-2.5 px-2 w-24">ประเภท</th>
+              <th class="py-2.5 px-3 text-left">ครูผู้ลา / ผู้ขอแลก</th>
+              <th class="py-2.5 px-3 text-left">คาบเรียน &amp; รายวิชา</th>
+              <th class="py-2.5 px-3 text-left">ผู้สอนแทน / ผู้แลกคาบ</th>
+              <th class="py-2.5 px-2 w-24">สถานะ</th>
+              <th class="py-2.5 px-3 w-40">พิมพ์ใบสั่ง / จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="subRecordsTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Dialog กลางสำหรับแก้ไขคาบ / แผนคาบ / ล็อกกิจกรรมทั้งโรงเรียน / ตั้งค่าเวลา -->
+<div id="schDialog" class="hidden fixed inset-0 bg-black/50 z-[10006] p-4 overflow-auto">
+  <div class="bg-white rounded-2xl mx-auto p-5 w-full max-w-4xl space-y-3 shadow-2xl border border-slate-200">
+    <div class="flex justify-between items-center border-b border-slate-200 pb-2.5">
+      <h2 id="schDialogTitle" class="font-extrabold text-slate-900 text-base"></h2>
+      <button type="button" onclick="schCloseDialog()" aria-label="ปิด" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 font-bold">✕</button>
+    </div>
+    <div id="schDialogContent" class="sch-dialog-content max-h-[70dvh] overflow-auto"></div>
+    <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+      <button type="button" onclick="schCloseDialog()" class="sch-action">ยกเลิก</button>
+      <button type="button" id="schDialogSave" class="sch-action sch-save">ใช้การตั้งค่านี้</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  var schViewMode = 'class'; // 'class' | 'teacher' | 'workload' | 'substitute'
+  var globalMasterSchedule = [];
+  var globalTeachersList = [];
+  var localSubRecords = [];
+
+  var SCH_DAYS = [
+    { key: 'จ.', label: 'จันทร์', color: 'bg-yellow-50 text-yellow-900' },
+    { key: 'อ.', label: 'อังคาร', color: 'bg-pink-50 text-pink-900' },
+    { key: 'พ.', label: 'พุธ', color: 'bg-emerald-50 text-emerald-900' },
+    { key: 'พฤ.', label: 'พฤหัสบดี', color: 'bg-orange-50 text-orange-900' },
+    { key: 'ศ.', label: 'ศุกร์', color: 'bg-sky-50 text-sky-900' }
+  ];
+
+  function subEsc_(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function autoDetectDayOfWeekFromDate() {
+    var val = document.getElementById('subDate') ? document.getElementById('subDate').value : '';
+    var warn = document.getElementById('subDateWarn');
+    if (warn) { warn.classList.add('hidden'); warn.textContent = ''; }
+    if (!val) return;
+    var parts = val.split('-').map(Number);
+    if (parts.length !== 3) return;
+    var dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    var dayIdx = dt.getDay(); // 0=Sun, 1=Mon..5=Fri, 6=Sat
+    var map = { 1: 'จ.', 2: 'อ.', 3: 'พ.', 4: 'พฤ.', 5: 'ศ.' };
+    if (map[dayIdx]) {
+      document.getElementById('subDayOfWeek').value = map[dayIdx];
+      fetchTeacherScheduleForDay();
+    } else if (warn) {
+      warn.textContent = '⚠️ วันที่เลือกตรงกับวันหยุดเสาร์–อาทิตย์ กรุณาเลือกวันทำการ (จ.–ศ.)';
+      warn.classList.remove('hidden');
+    }
+  }
+
+  function toggleSubTypeMode() {
+    var mode = document.getElementById('subTypeMode').value;
+    document.getElementById('substituteModeDiv').classList.toggle('hidden', mode === 'SWAP');
+    document.getElementById('swapModeDiv').classList.toggle('hidden', mode !== 'SWAP');
+  }
+
+  function fetchTeacherScheduleForDay() {
+    var t = document.getElementById('subAbsentTeacher') ? document.getElementById('subAbsentTeacher').value : '';
+    var d = document.getElementById('subDayOfWeek') ? document.getElementById('subDayOfWeek').value : 'จ.';
+    var dt = document.getElementById('subDate') ? document.getElementById('subDate').value : '';
+    var sel = document.getElementById('subTargetPeriodSelect');
+    var cardsEl = document.getElementById('subAbsentDayCards');
+    var sumEl = document.getElementById('subAbsentDaySummary');
+    if (!sel) return;
+
+    var myPeriods = globalMasterSchedule.filter(function(s) {
+      return s.teacher === t && s.day === d;
+    }).sort(function(a, b) { return Number(a.period) - Number(b.period); });
+
+    if (sumEl) sumEl.textContent = t ? ('พบ ' + myPeriods.length + ' คาบสอน') : 'ยังไม่ได้เลือกครู';
+
+    if (cardsEl) {
+      if (!t) {
+        cardsEl.innerHTML = '<div class="col-span-2 text-slate-400 py-2 text-center">เลือกชื่อครูประจำวิชาเพื่อดูคาบสอนทั้งวัน</div>';
+      } else if (!myPeriods.length) {
+        cardsEl.innerHTML = '<div class="col-span-2 text-slate-500 py-2 text-center">ครู ' + subEsc_(t) + ' ไม่มีคาบสอนในวัน' + subEsc_(d) + '</div>';
+      } else {
+        cardsEl.innerHTML = myPeriods.map(function(s) {
+          var existingSub = localSubRecords.find(function(r) {
+            return r.targetDate === dt && r.absentTeacher === t && String(r.period) === String(s.period);
+          });
+          var doneBadge = existingSub
+            ? '<span class="rounded-full bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[10px] font-bold">✅ แทน: ' + subEsc_(existingSub.subTeacher || existingSub.swapTeacher || '-') + '</span>'
+            : '<span class="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-bold">⏳ รอจัดครูแทน</span>';
+          return '<button type="button" onclick="pickAbsentSlotForSub(\'' + subEsc_(s.period) + '\',\'' + subEsc_(s.className) + '\',\'' + subEsc_(s.subjectName) + '\')" ' +
+            'class="text-left rounded-lg border ' + (existingSub ? 'border-emerald-200 bg-emerald-50/40' : 'border-rose-200 bg-white hover:bg-rose-50') + ' p-2 transition shadow-2xs">' +
+            '<div class="flex items-center justify-between gap-1"><span class="font-extrabold text-slate-800">คาบ ' + subEsc_(s.period) + ' • ' + subEsc_(s.className) + '</span>' + doneBadge + '</div>' +
+            '<div class="text-[11px] text-slate-600 truncate mt-0.5">' + subEsc_(s.subjectName) + '</div>' +
+          '</button>';
+        }).join('');
+      }
+    }
+
+    if (myPeriods.length > 0) {
+      sel.innerHTML = myPeriods.map(function(s) {
+        return '<option value="' + subEsc_(s.period) + '" data-cls="' + subEsc_(s.className) + '" data-sub="' + subEsc_(s.subjectName) + '">คาบที่ ' + subEsc_(s.period) + ' : ' + subEsc_(s.subjectName) + ' (ชั้น ' + subEsc_(s.className) + ')</option>';
+      }).join('');
+      onSelectTargetPeriod();
+    } else {
+      sel.innerHTML = (SCH_PERIODS || []).filter(function(p) { return !p.isLunch; }).map(function(p) {
+        return '<option value="' + subEsc_(p.p) + '">คาบที่ ' + subEsc_(p.p) + ' (' + subEsc_(p.time) + ')</option>';
+      }).join('');
+      scanForAvailableTeachers();
+    }
+  }
+
+  function pickAbsentSlotForSub(period, cls, subName) {
+    var sel = document.getElementById('subTargetPeriodSelect');
+    if (sel) sel.value = String(period);
+    if (document.getElementById('subHiddenClass')) document.getElementById('subHiddenClass').value = cls || '';
+    if (document.getElementById('subHiddenSubject')) document.getElementById('subHiddenSubject').value = subName || '';
+    scanForAvailableTeachers();
+  }
+
+  function onSelectTargetPeriod() {
+    var sel = document.getElementById('subTargetPeriodSelect');
+    if (!sel || sel.selectedIndex < 0) return;
+    var opt = sel.options[sel.selectedIndex];
+    var c = opt.getAttribute('data-cls');
+    var s = opt.getAttribute('data-sub');
+    if (c && document.getElementById('subHiddenClass')) document.getElementById('subHiddenClass').value = c;
+    if (s && document.getElementById('subHiddenSubject')) document.getElementById('subHiddenSubject').value = s;
+    scanForAvailableTeachers();
+  }
+
+  function scanForAvailableTeachers() {
+    var targetDate = document.getElementById('subDate') ? document.getElementById('subDate').value : '';
+    var day = document.getElementById('subDayOfWeek') ? document.getElementById('subDayOfWeek').value : 'จ.';
+    var period = document.getElementById('subTargetPeriodSelect') ? document.getElementById('subTargetPeriodSelect').value : '';
+    var absentT = document.getElementById('subAbsentTeacher') ? document.getElementById('subAbsentTeacher').value : '';
+    var targetCls = document.getElementById('subHiddenClass') ? document.getElementById('subHiddenClass').value : '';
+    var targetSub = document.getElementById('subHiddenSubject') ? document.getElementById('subHiddenSubject').value : '';
+
+    var tags = document.getElementById('subAvailableTags');
+    var badge = document.getElementById('subAvailCountBadge');
+    var busyWrap = document.getElementById('subBusyDetailsWrap');
+    var busyList = document.getElementById('subBusyDetailsList');
+    if (!tags) return;
+
+    var res = SchoolSchedule.findAvailableSubstitutes(globalMasterSchedule, globalTeachersList, localSubRecords, {
+      targetDate: targetDate,
+      day: day,
+      period: period,
+      absentTeacher: absentT,
+      targetSubject: targetSub,
+      targetClass: targetCls
+    });
+
+    if (badge) badge.textContent = 'ว่าง ' + res.available.length + ' คน (วัน' + day + ' คาบ ' + (period || '-') + ')';
+
+    if (!res.available.length) {
+      tags.innerHTML = '<span class="text-rose-600 font-bold">❌ ไม่มีครูว่างในวัน' + subEsc_(day) + ' คาบที่ ' + subEsc_(period) + ' (ทุกคนมีสอนหรือติดสอนแทนแล้ว)</span>';
+    } else {
+      tags.innerHTML = res.available.map(function(item, idx) {
+        var badges = [];
+        if (item.sameSubject) badges.push('<span class="bg-amber-100 text-amber-900 px-1 rounded text-[9.5px]">⭐ วิชาตรงกัน</span>');
+        if (item.sameClass) badges.push('<span class="bg-sky-100 text-sky-900 px-1 rounded text-[9.5px]">🏫 คุ้นห้อง</span>');
+        var recTag = idx === 0 ? ' ring-2 ring-emerald-500/40' : '';
+        return '<button type="button" onclick="selectSubTeacherTag(\'' + subEsc_(item.teacher) + '\')" ' +
+          'class="px-2.5 py-1.5 bg-white hover:bg-emerald-600 hover:text-white text-emerald-900 border border-emerald-300 rounded-lg font-bold shadow-2xs transition text-left flex flex-wrap items-center gap-1' + recTag + '">' +
+          '<span>' + (idx === 0 ? '👑 ' : '') + subEsc_(item.teacher) + '</span>' +
+          '<span class="text-[10px] opacity-80 font-semibold">(วันนี้ ' + item.dayLoad + ' คาบ)</span>' +
+          badges.join('') +
+        '</button>';
+      }).join('');
+    }
+
+    if (busyWrap && busyList) {
+      var notes = [];
+      res.alreadySubbing.forEach(function(x) { notes.push('🔁 <strong>' + subEsc_(x.teacher) + '</strong>: ติด' + subEsc_(x.reason)); });
+      res.alsoAbsent.forEach(function(x) { notes.push('🚫 <strong>' + subEsc_(x.teacher) + '</strong>: ลาวันเดียวกัน (' + subEsc_(x.reason) + ')'); });
+      res.busy.forEach(function(x) { notes.push('📘 <strong>' + subEsc_(x.teacher) + '</strong>: สอนปกติ ' + subEsc_(x.reason)); });
+      busyWrap.classList.toggle('hidden', !notes.length);
+      busyList.innerHTML = notes.map(function(n) { return '<div>' + n + '</div>'; }).join('');
+    }
+  }
+
+  function selectSubTeacherTag(tName) {
+    var mode = document.getElementById('subTypeMode').value;
+    if (mode === 'SWAP') {
+      document.getElementById('swapTargetTeacher').value = tName;
+    } else {
+      document.getElementById('subTargetTeacher').value = tName;
+    }
+  }
+
+  function saveSubstituteRequest() {
+    var payload = {
+      id: 'SUB_' + new Date().getTime(),
+      year: document.getElementById('schYearSelect') ? document.getElementById('schYearSelect').value : '2569',
+      term: document.getElementById('schTermSelect') ? document.getElementById('schTermSelect').value : '1',
+      targetDate: document.getElementById('subDate').value,
+      type: document.getElementById('subTypeMode').value,
+      absentTeacher: document.getElementById('subAbsentTeacher').value,
+      day: document.getElementById('subDayOfWeek').value,
+      period: document.getElementById('subTargetPeriodSelect').value,
+      className: document.getElementById('subHiddenClass').value || '-',
+      subject: document.getElementById('subHiddenSubject').value || 'รายวิชาที่สอน',
+      reason: document.getElementById('subReason').value || 'ไปราชการ/ลา',
+      substituteTeacher: document.getElementById('subTargetTeacher').value,
+      swapTeacher2: document.getElementById('swapTargetTeacher').value,
+      status: 'APPROVED'
+    };
+
+    if (!payload.targetDate || !payload.absentTeacher) {
+      alert('กรุณาเลือกวันที่และชื่อครูประจำวิชาที่ไม่อยู่ก่อนครับ');
+      return;
+    }
+    var assignee = payload.type === 'SWAP' ? payload.swapTeacher2 : payload.substituteTeacher;
+    if (!assignee) {
+      alert('กรุณาเลือกครูผู้สอนแทนหรือครูผู้แลกคาบก่อนบันทึกครับ');
+      return;
+    }
+    if (assignee === payload.absentTeacher) {
+      alert('ครูผู้สอนแทนต้องไม่ซ้ำกับครูประจำวิชาที่ไม่อยู่ครับ');
+      return;
+    }
+
+    localSubRecords.unshift({
+      id: payload.id,
+      targetDate: payload.targetDate,
+      type: payload.type,
+      absentTeacher: payload.absentTeacher,
+      subTeacher: payload.substituteTeacher,
+      swapTeacher: payload.swapTeacher2,
+      day: payload.day,
+      period: payload.period,
+      className: payload.className,
+      subject: payload.subject,
+      reason: payload.reason,
+      status: 'APPROVED'
+    });
+    renderSubRecordsTable();
+    fetchTeacherScheduleForDay();
+
+    callServerSafe_('saveSubstituteRecord', [payload], function() {
+      loadSubstituteRecordsList();
+    }, function(err) {
+      alert('บันทึกลงชีตไม่สำเร็จ: ' + (err && err.message ? err.message : err));
+    });
+    alert('✅ บันทึกรายการเรียบร้อย สามารถกด "พิมพ์ใบสั่ง" ในตารางด้านล่างได้ทันทีครับ');
+  }
+
+  function loadSubstituteRecordsList() {
+    var yr = document.getElementById('schYearSelect') ? document.getElementById('schYearSelect').value : '2569';
+    var tm = document.getElementById('schTermSelect') ? document.getElementById('schTermSelect').value : '1';
+    renderSubRecordsTable();
+    callServerSafe_('getSubstituteRecordsList', [yr, tm], function(res) {
+      if (res && Array.isArray(res.records)) {
+        localSubRecords = res.records;
+        renderSubRecordsTable();
+        if (schViewMode === 'substitute') fetchTeacherScheduleForDay();
+      }
+    });
+  }
+
+  function renderSubRecordsTable() {
+    var tbody = document.getElementById('subRecordsTableBody');
+    if (!tbody) return;
+    if (!localSubRecords.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-slate-400 font-bold">ยังไม่มีรายการสอนแทน / แลกคาบเรียนในปีและภาคเรียนนี้</td></tr>';
+      return;
+    }
+    tbody.innerHTML = localSubRecords.map(function(r, idx) {
+      var typeBadge = (r.type === 'SWAP')
+        ? '<span class="bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold text-[10px]">แลกคาบ</span>'
+        : '<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-bold text-[10px]">สอนแทน</span>';
+      var assignee = (r.type === 'SWAP') ? (r.swapTeacher || '-') : (r.subTeacher || '-');
+      return '<tr class="border-b hover:bg-slate-50">' +
+        '<td class="py-2.5 px-3 font-bold text-slate-700">' + subEsc_(r.targetDate || '-') + '</td>' +
+        '<td class="py-2.5 px-2">' + typeBadge + '</td>' +
+        '<td class="py-2.5 px-3 text-left font-bold text-slate-800">' + subEsc_(r.absentTeacher || '-') + '<div class="text-[10px] text-slate-400 font-normal">สาเหตุ: ' + subEsc_(r.reason || '-') + '</div></td>' +
+        '<td class="py-2.5 px-3 text-left"><span class="font-bold text-blue-700">คาบ ' + subEsc_(r.period) + ' (' + subEsc_(r.day) + ')</span> • ' + subEsc_(r.subject || '-') + ' (' + subEsc_(r.className || '-') + ')</td>' +
+        '<td class="py-2.5 px-3 text-left font-extrabold text-emerald-700">' + subEsc_(assignee) + '</td>' +
+        '<td class="py-2.5 px-2"><span class="text-emerald-600 font-bold text-[11px]"><i class="fas fa-check-circle"></i> บันทึกแล้ว</span></td>' +
+        '<td class="py-2.5 px-3">' +
+          '<button type="button" onclick="printSubstituteFormByIdx(' + idx + ')" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold mr-1 shadow-2xs"><i class="fas fa-print mr-1"></i>พิมพ์ใบสั่ง</button>' +
+          '<button type="button" onclick="deleteSubstituteReq(\'' + subEsc_(r.id) + '\', ' + idx + ')" class="px-2 py-1 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-100 text-[11px] font-bold"><i class="fas fa-trash"></i></button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function deleteSubstituteReq(id, idx) {
+    if (!confirm('ยืนยันการลบรายการนี้ใช่หรือไม่?')) return;
+    localSubRecords.splice(idx, 1);
+    renderSubRecordsTable();
+    fetchTeacherScheduleForDay();
+    callServerSafe_('deleteSubstituteRecord', [id]);
+  }
+
+  function printSubstituteFormByIdx(idx) {
+    var r = localSubRecords[idx];
+    if (!r) return;
+    var school = (window.globalSchoolSettings && window.globalSchoolSettings.schoolName) || '';
+    var dir = (window.globalSchoolSettings && window.globalSchoolSettings.director) || '';
+    var title = (r.type === 'SWAP') ? 'ขออนุมัติแลกเปลี่ยนคาบสอน' : 'ขอมอบหมายและจัดครูสอนแทน';
+    var assignee = (r.type === 'SWAP') ? (r.swapTeacher || '................................') : (r.subTeacher || '................................');
+
+    var win = window.open('', '_blank', 'width=860,height=900');
+    if (!win) return alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อพิมพ์บันทึกข้อความ');
+    var html =
+      '<!doctype html><html lang="th"><head><meta charset="utf-8"><title>' + subEsc_(title) + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">' +
+      '<style>@page{size:A4 portrait;margin:22mm 20mm;}body{font-family:"Sarabun",sans-serif;font-size:15pt;line-height:1.65;color:#000;}.bold{font-weight:700;}</style></head><body>' +
+      '<h2 style="text-align:center;font-size:19pt;font-weight:700;margin:0 0 18px 0;">บันทึกข้อความ</h2>' +
+      '<table style="width:100%;border:none;margin-bottom:18px;font-size:15pt;">' +
+        '<tr><td style="width:55%;"><span class="bold">ส่วนราชการ</span> ' + subEsc_(school) + '</td><td style="text-align:right;"><span class="bold">วันที่</span> ' + subEsc_(r.targetDate || '................................') + '</td></tr>' +
+        '<tr><td colspan="2"><span class="bold">เรื่อง</span> ' + subEsc_(title) + '</td></tr>' +
+      '</table>' +
+      '<div style="margin-bottom:14px;"><span class="bold">เรียน</span> ผู้อำนวยการ ' + subEsc_(school) + '</div>' +
+      '<div style="text-indent:2.5em;text-align:justify;margin-bottom:10px;">ด้วยข้าพเจ้า <span class="bold">' + subEsc_(r.absentTeacher || '-') + '</span> มีความจำเป็นต้อง ' + subEsc_(r.reason || '-') + ' ในวันที่ <span class="bold">' + subEsc_(r.targetDate || '-') + '</span> จึงไม่สามารถปฏิบัติหน้าที่สอนตามตารางเรียนปกติได้</div>' +
+      '<div style="text-indent:2.5em;text-align:justify;">ในการนี้ เพื่อให้การจัดการเรียนการสอนเป็นไปด้วยความเรียบร้อย จึงขอ' + (r.type === 'SWAP' ? 'แลกเปลี่ยนคาบสอนกับ ' : 'มอบหมายให้ ') + '<span class="bold">' + subEsc_(assignee) + '</span> ปฏิบัติหน้าที่สอนแทนในรายวิชา <span class="bold">' + subEsc_(r.subject || '-') + '</span> ชั้น <span class="bold">' + subEsc_(r.className || '-') + '</span> (' + subEsc_(r.day || '-') + ' คาบเรียนที่ <span class="bold">' + subEsc_(r.period || '-') + '</span>)</div>' +
+      '<div style="text-indent:2.5em;margin-top:14px;margin-bottom:36px;">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</div>' +
+      '<table style="width:100%;text-align:center;margin-top:28px;font-size:15pt;"><tr>' +
+        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(r.absentTeacher || '................................') + ')<br>ผู้ขออนุญาต</td>' +
+        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(assignee) + ')<br>ผู้รับมอบหมายสอนแทน / ผู้แลกคาบ</td>' +
+      '</tr></table>' +
+      '<div style="margin-top:50px;border-top:1px solid #000;padding-top:18px;">' +
+        '<div class="bold">คำสั่ง / ความเห็นของผู้อำนวยการสถานศึกษา</div>' +
+        '<div style="margin-top:8px;">( &nbsp; ) อนุมัติ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ( &nbsp; ) ไม่อนุมัติ เนื่องจาก......................................................................</div>' +
+        '<div style="text-align:center;margin-top:36px;">ลงชื่อ..................................................<br>(' + subEsc_(dir || '................................') + ')<br>ผู้อำนวยการ' + subEsc_(school) + '</div>' +
+      '</div></body></html>';
+    win.document.write(html);
+    win.document.close();
+    setTimeout(function() { win.focus(); win.print(); }, 600);
+  }
+</script>
