@@ -962,8 +962,12 @@
     out.textContent = '⏳ กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub...';
     window.po5RunFresh.withSuccessHandler(function(res) {
       if (res.manifestUrl) document.getElementById('po5UpdateManifestUrl').value = res.manifestUrl;
-      var html = '<div class="rounded-xl border p-3 ' + (res.hasUpdate ? 'border-indigo-200 bg-indigo-50/70' : 'border-emerald-200 bg-emerald-50/60') + ' space-y-2">';
-      html += '<div class="font-extrabold ' + (res.hasUpdate ? 'text-indigo-800' : 'text-emerald-800') + '">' + (res.hasUpdate ? '🆕 ' : '✅ ') + po5EscapeHtml_(res.message) +
+      var isWarn = res.status === 'warn' || res.status === 'error';
+      var boxCls = isWarn ? 'border-amber-300 bg-amber-50/80' : (res.hasUpdate ? 'border-indigo-200 bg-indigo-50/70' : 'border-emerald-200 bg-emerald-50/60');
+      var txtCls = isWarn ? 'text-amber-900' : (res.hasUpdate ? 'text-indigo-800' : 'text-emerald-800');
+      var iconStr = isWarn ? '⚠️ ' : (res.hasUpdate ? '🆕 ' : '✅ ');
+      var html = '<div class="rounded-xl border p-3 ' + boxCls + ' space-y-2">';
+      html += '<div class="font-extrabold ' + txtCls + '">' + iconStr + po5EscapeHtml_(res.message) +
         (res.releaseDate ? ' <span class="font-normal text-slate-500">(' + po5EscapeHtml_(res.releaseDate) + ')</span>' : '') + '</div>';
       if (res.title) html += '<div class="font-bold text-slate-800">' + po5EscapeHtml_(res.title) + '</div>';
       if (res.changelog && res.changelog.length) {
