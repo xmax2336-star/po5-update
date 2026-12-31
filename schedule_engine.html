@@ -1,0 +1,520 @@
+<script>
+// Pure timetable rules shared by the editor, auto-scheduler, workload analyzer, and substitute scanner.
+var SchoolSchedule = (function() {
+  var days = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.'];
+
+  var SPECIAL_CATALOG = [
+    { code: 'ACT-GUIDANCE', name: 'แนะแนว', category: 'ACTIVITY', hasCredit: false, evalType: 'PASS_FAIL', weeklyPeriods: 1, aliases: ['แนะแนว'] },
+    { code: 'ACT-SCOUT', name: 'ลูกเสือ-เนตรนารี', category: 'ACTIVITY', hasCredit: false, evalType: 'PASS_FAIL', weeklyPeriods: 1, aliases: ['ลูกเสือ', 'เนตรนารี', 'ยุวกาชาด'] },
+    { code: 'ACT-CLUB', name: 'ชุมนุม', category: 'ACTIVITY', hasCredit: false, evalType: 'PASS_FAIL', weeklyPeriods: 1, aliases: ['ชุมนุม', 'ชมรม'] },
+    { code: 'ACT-SOCIAL', name: 'กิจกรรมเพื่อสังคมและสาธารณประโยชน์', category: 'ACTIVITY', hasCredit: false, evalType: 'PASS_FAIL', weeklyPeriods: 1, aliases: ['เพื่อสังคม', 'สาธารณประโยชน์'] },
+    { code: 'ACT-REMEDIAL', name: 'ซ่อมเสริม', category: 'REMEDIAL', hasCredit: false, evalType: 'PASS_FAIL', weeklyPeriods: 1, aliases: ['ซ่อมเสริม', 'สอนเสริม'] }
+  ];
+
+  function clean(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ');
+  }
+
+  function defaultConfig() {
+    return {
+      periodsPerDay: 6,
+      minutes: 60,
+      start: '08:30',
+      lunchStart: '11:30',
+      lunchEnd: '12:30',
+      weeks: 40,
+      sharedRooms: [],
+      workloadMin: 18,
+      workloadMax: 25,
+      maxConsecutive: 4
+    };
+  }
+
+  function classifyPlan(item) {
+    var obj = item || {};
+    var code = clean(obj.code || obj.subjectCode).toUpperCase();
+    var name = clean(obj.name || obj.subjectName);
+    var cat = clean(obj.category).toUpperCase();
+    var typeStr = clean(obj.type);
+    var isRemedial = cat === 'REMEDIAL' || code.indexOf('ACT-REMEDIAL') === 0 || code.indexOf('REM-') === 0 ||
+      name.indexOf('ซ่อมเสริม') >= 0 || name.indexOf('สอนเสริม') >= 0 || typeStr.indexOf('ซ่อมเสริม') >= 0;
+    if (isRemedial) {
+      return {
+        category: 'REMEDIAL',
+        label: 'ซ่อมเสริม',
+        shortBadge: 'ซ่อมเสริม • ผ/มผ',
+        creditLabel: 'ไม่มีหน่วยกิต (ผ/มผ)',
+        hasCredit: false,
+        evalType: 'PASS_FAIL'
+      };
+    }
+    var isActivity = cat === 'ACTIVITY' || code.indexOf('ACT-') === 0 ||
+      typeStr.indexOf('กิจกรรม') >= 0 ||
+      ['แนะแนว', 'ลูกเสือ', 'เนตรนารี', 'ยุวกาชาด', 'ชุมนุม', 'ชมรม', 'เพื่อสังคม', 'สาธารณประโยชน์', 'กิจกรรมพัฒนาผู้เรียน', 'ลดเวลาเรียน'].some(function(k) {
+        return name.indexOf(k) >= 0;
+      });
+    if (isActivity) {
+      return {
+        category: 'ACTIVITY',
+        label: 'กิจกรรมพัฒนาผู้เรียน',
+        shortBadge: 'กิจกรรมฯ • ผ/มผ',
+        creditLabel: 'ไม่มีหน่วยกิต (ผ/มผ)',
+        hasCredit: false,
+        evalType: 'PASS_FAIL'
+      };
+    }
+    var cred = clean(obj.credit);
+    return {
+      category: 'ACADEMIC',
+      label: typeStr || 'รายวิชาเรียน',
+      shortBadge: cred && cred !== '-' ? (cred + ' นก.') : 'วิชาการ',
+      creditLabel: cred && cred !== '-' ? (cred + ' หน่วยกิต') : 'คิดเกรด (0–4)',
+      hasCredit: true,
+      evalType: 'GRADE'
+    };
+  }
+
+  function periods(config) {
+    function minutes(value) {
+      if (!/^\d{2}:\d{2}$/.test(String(value))) throw new Error('รูปแบบเวลาไม่ถูกต้อง');
+      var pair = value.split(':').map(Number);
+      if (pair[0] > 23 || pair[1] > 59) throw new Error('เวลาไม่ถูกต้อง');
+      return pair[0] * 60 + pair[1];
+    }
+    var count = Number(config.periodsPerDay), duration = Number(config.minutes);
+    if (!Number.isInteger(count) || count < 1 || count > 8 || !Number.isInteger(duration) || duration < 20 || duration > 120) {
+      throw new Error('กำหนด 1–8 คาบต่อวัน และ 20–120 นาทีต่อคาบ');
+    }
+    if (!Number.isInteger(Number(config.weeks)) || config.weeks < 1 || config.weeks > 52) {
+      throw new Error('จำนวนสัปดาห์ต้องอยู่ระหว่าง 1–52');
+    }
+    var time = minutes(config.start), lunch = minutes(config.lunchStart), end = minutes(config.lunchEnd), result = [];
+    if (end <= lunch || time >= lunch) throw new Error('ตรวจเวลาเริ่มเรียนและช่วงพักกลางวัน');
+    function label(n) { return ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + n % 60).slice(-2); }
+    for (var p = 1; p <= count; p++) {
+      if (time < end && time + duration > lunch) {
+        result.push({ p: 'LUNCH', time: label(lunch) + '-' + label(end), isLunch: true });
+        time = end;
+      }
+      if (time + duration > 1440) throw new Error('เวลาเรียนเกินหนึ่งวัน');
+      result.push({ p: String(p), time: label(time) + '-' + label(time + duration) });
+      time += duration;
+    }
+    return result;
+  }
+
+  function conflicts(schedule, slot, config) {
+    var shared = (config && config.sharedRooms || []).map(clean);
+    var teacher = clean(slot.teacher);
+    var room = clean(slot.room);
+    return schedule.filter(function(other) {
+      if (other.day !== slot.day || String(other.period) !== String(slot.period)) return false;
+      if (other.className === slot.className) return true;
+      return (teacher && teacher !== '-' && teacher === clean(other.teacher)) ||
+        (room && room === clean(other.room) && shared.indexOf(room) < 0);
+    });
+  }
+
+  function check(schedule, plans, config, classes) {
+    var issues = [];
+    var valid = periods(config).filter(function(p) { return !p.isLunch; }).map(function(p) { return p.p; });
+    function issue(message, slot, warning) {
+      issues.push({
+        message: message,
+        className: (slot && slot.className) || '',
+        day: (slot && slot.day) || '',
+        period: (slot && slot.period) || '',
+        warning: !!warning
+      });
+    }
+    schedule.forEach(function(slot, index) {
+      if (classes.indexOf(slot.className) < 0) return;
+      if (days.indexOf(slot.day) < 0 || valid.indexOf(String(slot.period)) < 0) {
+        issue('คาบอยู่นอกวันหรือเวลาที่ตั้งไว้', slot, false);
+      }
+      var plan = (plans[slot.className] || []).find(function(p) { return p.code === slot.subjectCode; });
+      if (!plan) issue('วิชาไม่อยู่ในแผน: ' + slot.subjectName, slot, true);
+      if (!clean(slot.teacher) || clean(slot.teacher) === '-') {
+        issue('ยังไม่ระบุครูผู้สอน: ' + slot.subjectName, slot, true);
+      }
+      conflicts(schedule.filter(function(_, i) { return i !== index; }), slot, config).forEach(function(other) {
+        var reason = other.className === slot.className
+          ? 'ห้องเรียนมีคาบซ้อน'
+          : (clean(other.teacher) === clean(slot.teacher) && clean(slot.teacher) !== '-' ? 'ครูชนเวลา' : 'ห้องชนเวลา');
+        issue(reason + ' กับ ' + other.className + ' (' + (other.subjectName || '') + ')', slot, false);
+      });
+    });
+    classes.forEach(function(cls) {
+      var own = schedule.filter(function(s) { return s.className === cls; });
+      var plan = plans[cls] || [];
+      var target = plan.reduce(function(sum, p) { return sum + Number(p.weeklyPeriods || 0); }, 0);
+      var capacity = valid.length * days.length;
+      if (target !== capacity) {
+        issue('แผนรวม ' + target + ' คาบ แต่ตารางมี ' + capacity + ' คาบ', { className: cls }, true);
+      }
+      plan.forEach(function(p) {
+        var used = own.filter(function(s) { return s.subjectCode === p.code; }).length;
+        var expected = Number(p.weeklyPeriods || 0);
+        if (used !== expected) {
+          issue(p.name + ': ลง ' + used + '/' + expected + ' คาบ (' + (used < expected ? 'ขาด ' + (expected - used) : 'เกิน ' + (used - expected)) + ')', { className: cls }, true);
+        }
+      });
+      var blank = capacity - own.filter(function(s) { return days.indexOf(s.day) >= 0 && valid.indexOf(String(s.period)) >= 0; }).length;
+      if (blank > 0) issue('ยังมีช่องว่าง ' + blank + ' คาบ', { className: cls }, true);
+    });
+    return issues;
+  }
+
+  function teacherConsecutiveIfPlaced_(schedule, teacher, day, periodStr, validPeriods) {
+    var t = clean(teacher);
+    if (!t || t === '-') return 0;
+    var taught = {};
+    schedule.forEach(function(s) {
+      if (clean(s.teacher) === t && s.day === day) taught[String(s.period)] = true;
+    });
+    taught[String(periodStr)] = true;
+    var best = 0, run = 0;
+    for (var i = 0; i < validPeriods.length; i++) {
+      if (validPeriods[i].isLunch) { run = 0; continue; }
+      if (taught[String(validPeriods[i].p)]) { run++; if (run > best) best = run; }
+      else run = 0;
+    }
+    return best;
+  }
+
+  function generate(schedule, cls, plans, config, random) {
+    random = random || Math.random;
+    var base = schedule.filter(function(s) { return s.className !== cls || s.isLocked; });
+    var allP = periods(config);
+    var valid = allP.filter(function(p) { return !p.isLunch; });
+    var lunchIdx = allP.findIndex(function(p) { return p.isLunch; });
+    var morningCutoff = lunchIdx > 0 ? lunchIdx : Math.ceil(valid.length / 2);
+    var slots = [];
+    days.forEach(function(day) {
+      valid.forEach(function(p, pIdx) { slots.push({ day: day, period: p.p, pIdx: pIdx }); });
+    });
+    var best = null, bestRemaining = Infinity, bestPenalty = Infinity;
+    var maxConsec = Number(config.maxConsecutive) || 4;
+
+    for (var attempt = 0; attempt < 48; attempt++) {
+      var result = base.slice();
+      var remaining = (plans || []).map(function(p) {
+        var lockedCnt = result.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
+        return { plan: p, meta: classifyPlan(p), count: Math.max(0, Number(p.weeklyPeriods || 0) - lockedCnt) };
+      });
+
+      function candidate(p, meta, position) {
+        return {
+          className: cls,
+          day: position.day,
+          period: position.period,
+          subjectCode: p.code,
+          subjectName: p.name,
+          teacher: p.teacher || '-',
+          room: p.room || '',
+          category: meta.category,
+          hasCredit: meta.hasCredit,
+          evalType: meta.evalType,
+          isLocked: false
+        };
+      }
+
+      var totalScore = 0;
+      while (true) {
+        var options = remaining.filter(function(r) { return r.count > 0; }).map(function(r) {
+          return {
+            record: r,
+            positions: slots.filter(function(pos) { return !conflicts(result, candidate(r.plan, r.meta, pos), config).length; })
+          };
+        }).filter(function(o) { return o.positions.length; });
+        if (!options.length) break;
+        options.sort(function(a, b) {
+          return (a.positions.length / a.record.count) - (b.positions.length / b.record.count) ||
+            (b.record.count - a.record.count);
+        });
+        var option = options[0], plan = option.record.plan, meta = option.record.meta;
+        var ranked = option.positions.map(function(pos) {
+          var same = result.filter(function(s) { return s.className === cls && s.day === pos.day && s.subjectCode === plan.code; }).length;
+          var daily = result.filter(function(s) { return s.className === cls && s.day === pos.day; }).length;
+          var tClean = clean(plan.teacher);
+          var tDaily = (tClean && tClean !== '-') ? result.filter(function(s) { return s.day === pos.day && clean(s.teacher) === tClean; }).length : 0;
+          var tConsec = teacherConsecutiveIfPlaced_(result, tClean, pos.day, pos.period, allP);
+          var consecPen = tConsec > maxConsec ? (tConsec - maxConsec) * 18 : (tConsec >= 3 ? 4 : 0);
+          // Prefer afternoon for ACTIVITY / REMEDIAL, morning for heavy academic subjects
+          var timePref = 0;
+          if (meta.category === 'ACTIVITY' || meta.category === 'REMEDIAL') {
+            timePref = pos.pIdx < morningCutoff ? 6 : 0;
+          } else if (Number(plan.weeklyPeriods || 0) >= 3) {
+            timePref = pos.pIdx >= morningCutoff ? 3 : 0;
+          }
+          var sc = same * 28 + daily * 2 + tDaily * 3 + consecPen + timePref + random() * 3.5;
+          return { position: pos, score: sc };
+        }).sort(function(a, b) { return a.score - b.score; });
+        result.push(candidate(plan, meta, ranked[0].position));
+        totalScore += ranked[0].score;
+        option.record.count--;
+      }
+
+      var missing = remaining.reduce(function(sum, r) { return sum + r.count; }, 0);
+      if (missing < bestRemaining || (missing === bestRemaining && totalScore < bestPenalty)) {
+        best = result;
+        bestRemaining = missing;
+        bestPenalty = totalScore;
+      }
+      if (missing === 0 && attempt >= 10) break;
+    }
+
+    var finalSchedule = best || base;
+    var unplaced = (plans || []).map(function(p) {
+      var placed = finalSchedule.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
+      return { name: p.name, code: p.code, count: Math.max(0, Number(p.weeklyPeriods || 0) - placed) };
+    }).filter(function(r) { return r.count > 0; });
+    return { schedule: finalSchedule, remaining: unplaced };
+  }
+
+  function generateAll(schedule, classList, plansMap, config, random) {
+    random = random || Math.random;
+    var targetSet = {};
+    (classList || []).forEach(function(c) { targetSet[c] = true; });
+    var lockedBase = (schedule || []).filter(function(s) { return !targetSet[s.className] || s.isLocked; });
+    var bestSchedule = null;
+    var bestTotalMissing = Infinity;
+    var bestMissingByClass = {};
+
+    // Count shared-teacher demand per class to schedule most-constrained classes first
+    var teacherClasses = {};
+    (classList || []).forEach(function(cls) {
+      (plansMap[cls] || []).forEach(function(p) {
+        var t = clean(p.teacher);
+        if (!t || t === '-') return;
+        if (!teacherClasses[t]) teacherClasses[t] = {};
+        teacherClasses[t][cls] = true;
+      });
+    });
+
+    for (var round = 0; round < 10; round++) {
+      var ordered = (classList || []).slice().sort(function(a, b) {
+        if (round > 0) return random() - 0.5;
+        var scoreA = (plansMap[a] || []).reduce(function(s, p) {
+          var t = clean(p.teacher);
+          return s + (t && teacherClasses[t] ? Object.keys(teacherClasses[t]).length : 0);
+        }, 0);
+        var scoreB = (plansMap[b] || []).reduce(function(s, p) {
+          var t = clean(p.teacher);
+          return s + (t && teacherClasses[t] ? Object.keys(teacherClasses[t]).length : 0);
+        }, 0);
+        return scoreB - scoreA;
+      });
+
+      var working = lockedBase.slice();
+      var missingByClass = {};
+      var totalMissing = 0;
+
+      for (var i = 0; i < ordered.length; i++) {
+        var cls = ordered[i];
+        var res = generate(working, cls, plansMap[cls] || [], config, random);
+        working = res.schedule;
+        if (res.remaining.length) {
+          missingByClass[cls] = res.remaining;
+          totalMissing += res.remaining.reduce(function(s, r) { return s + r.count; }, 0);
+        }
+      }
+
+      if (totalMissing < bestTotalMissing) {
+        bestTotalMissing = totalMissing;
+        bestSchedule = working;
+        bestMissingByClass = missingByClass;
+      }
+      if (totalMissing === 0) break;
+    }
+
+    return {
+      schedule: bestSchedule || lockedBase,
+      totalMissing: bestTotalMissing === Infinity ? 0 : bestTotalMissing,
+      missingByClass: bestMissingByClass,
+      classesTouched: (classList || []).slice()
+    };
+  }
+
+  function analyzeWorkload(schedule, teachersList, plansMap, config) {
+    var cfg = Object.assign(defaultConfig(), config || {});
+    var allP = periods(cfg);
+    var validP = allP.filter(function(p) { return !p.isLunch; });
+    var capacity = validP.length * days.length;
+    var minLoad = Number(cfg.workloadMin) || 18;
+    var maxLoad = Number(cfg.workloadMax) || 25;
+    var maxConsecLimit = Number(cfg.maxConsecutive) || 4;
+
+    var teacherSet = {};
+    (teachersList || []).forEach(function(t) { var c = clean(t); if (c && c !== '-') teacherSet[c] = true; });
+    (schedule || []).forEach(function(s) { var c = clean(s.teacher); if (c && c !== '-') teacherSet[c] = true; });
+    Object.keys(plansMap || {}).forEach(function(cls) {
+      (plansMap[cls] || []).forEach(function(p) { var c = clean(p.teacher); if (c && c !== '-') teacherSet[c] = true; });
+    });
+
+    var names = Object.keys(teacherSet).sort(function(a, b) { return a.localeCompare(b, 'th'); });
+    var rows = names.map(function(name) {
+      var own = (schedule || []).filter(function(s) { return clean(s.teacher) === name; });
+      var academic = 0, activity = 0, remedial = 0;
+      var byDay = { 'จ.': 0, 'อ.': 0, 'พ.': 0, 'พฤ.': 0, 'ศ.': 0 };
+      var dayPeriods = { 'จ.': {}, 'อ.': {}, 'พ.': {}, 'พฤ.': {}, 'ศ.': {} };
+      var classSet = {}, subMap = {};
+
+      own.forEach(function(s) {
+        var meta = classifyPlan(s);
+        if (meta.category === 'REMEDIAL') remedial++;
+        else if (meta.category === 'ACTIVITY') activity++;
+        else academic++;
+        if (byDay[s.day] !== undefined) {
+          byDay[s.day]++;
+          dayPeriods[s.day][String(s.period)] = true;
+        }
+        if (s.className) classSet[s.className] = true;
+        var sk = (s.subjectCode || s.subjectName) + '|' + meta.category;
+        if (!subMap[sk]) subMap[sk] = { code: s.subjectCode || '', name: s.subjectName || '', category: meta.category, count: 0 };
+        subMap[sk].count++;
+      });
+
+      var maxConsecutive = 0;
+      days.forEach(function(d) {
+        var run = 0;
+        for (var i = 0; i < allP.length; i++) {
+          if (allP[i].isLunch) { run = 0; continue; }
+          if (dayPeriods[d][String(allP[i].p)]) { run++; if (run > maxConsecutive) maxConsecutive = run; }
+          else run = 0;
+        }
+      });
+
+      var total = own.length;
+      var status = total === 0 ? 'IDLE' : (total > maxLoad ? 'OVER' : (total < minLoad ? 'UNDER' : 'OK'));
+      return {
+        teacher: name,
+        total: total,
+        academic: academic,
+        activity: activity,
+        remedial: remedial,
+        byDay: byDay,
+        maxConsecutive: maxConsecutive,
+        consecWarn: maxConsecutive > maxConsecLimit,
+        freePeriods: Math.max(0, capacity - total),
+        classes: Object.keys(classSet).sort(function(a, b) { return a.localeCompare(b, 'th', { numeric: true }); }),
+        subjects: Object.keys(subMap).map(function(k) { return subMap[k]; }).sort(function(a, b) { return b.count - a.count; }),
+        status: status
+      };
+    });
+
+    var totalSlots = rows.reduce(function(s, r) { return s + r.total; }, 0);
+    return {
+      rows: rows,
+      thresholds: { min: minLoad, max: maxLoad, maxConsecutive: maxConsecLimit, capacity: capacity },
+      summary: {
+        totalTeachers: rows.length,
+        avgLoad: rows.length ? Number((totalSlots / rows.length).toFixed(1)) : 0,
+        overCount: rows.filter(function(r) { return r.status === 'OVER'; }).length,
+        underCount: rows.filter(function(r) { return r.status === 'UNDER' || r.status === 'IDLE'; }).length,
+        okCount: rows.filter(function(r) { return r.status === 'OK'; }).length,
+        consecWarnCount: rows.filter(function(r) { return r.consecWarn; }).length,
+        totalSlots: totalSlots
+      }
+    };
+  }
+
+  function findAvailableSubstitutes(schedule, teachersList, subRecords, opts) {
+    var targetDate = clean(opts && opts.targetDate);
+    var day = clean(opts && opts.day);
+    var period = String((opts && opts.period) || '');
+    var absentTeacher = clean(opts && opts.absentTeacher);
+    var targetSubject = clean(opts && opts.targetSubject);
+    var targetClass = clean(opts && opts.targetClass);
+
+    var busyNormal = {};
+    var dayLoadMap = {};
+    var weekLoadMap = {};
+    var teacherSubjects = {};
+    var teacherClasses = {};
+
+    (schedule || []).forEach(function(s) {
+      var t = clean(s.teacher);
+      if (!t || t === '-') return;
+      weekLoadMap[t] = (weekLoadMap[t] || 0) + 1;
+      if (s.day === day) {
+        dayLoadMap[t] = (dayLoadMap[t] || 0) + 1;
+        if (String(s.period) === period) {
+          busyNormal[t] = (s.className || '') + ' (' + (s.subjectName || '') + ')';
+        }
+      }
+      if (!teacherSubjects[t]) teacherSubjects[t] = {};
+      if (s.subjectName) teacherSubjects[t][clean(s.subjectName)] = true;
+      if (!teacherClasses[t]) teacherClasses[t] = {};
+      if (s.className) teacherClasses[t][clean(s.className)] = true;
+    });
+
+    var alreadySubbing = {};
+    var alsoAbsent = {};
+    if (targetDate) {
+      (subRecords || []).forEach(function(rec) {
+        if (clean(rec.targetDate) !== targetDate) return;
+        var absT = clean(rec.absentTeacher);
+        if (absT && absT !== absentTeacher && String(rec.period) === period) {
+          alsoAbsent[absT] = rec.reason || 'ลา/ไปราชการ';
+        }
+        var assignee = clean(rec.type === 'SWAP' ? rec.swapTeacher : rec.subTeacher);
+        if (assignee) {
+          dayLoadMap[assignee] = (dayLoadMap[assignee] || 0) + 1;
+          if (String(rec.period) === period) {
+            alreadySubbing[assignee] = 'สอนแทน ' + (rec.className || '') + ' (' + (rec.subject || '') + ')';
+          }
+        }
+      });
+    }
+
+    var allTeachers = {};
+    (teachersList || []).forEach(function(t) { var c = clean(t); if (c && c !== '-') allTeachers[c] = true; });
+    Object.keys(weekLoadMap).forEach(function(t) { allTeachers[t] = true; });
+
+    var available = [], busy = [], subbing = [], absentList = [];
+    Object.keys(allTeachers).forEach(function(t) {
+      if (t === absentTeacher) return;
+      if (alsoAbsent[t]) { absentList.push({ teacher: t, reason: alsoAbsent[t] }); return; }
+      if (busyNormal[t]) { busy.push({ teacher: t, reason: busyNormal[t] }); return; }
+      if (alreadySubbing[t]) { subbing.push({ teacher: t, reason: alreadySubbing[t] }); return; }
+
+      var sameSub = !!(targetSubject && teacherSubjects[t] && Object.keys(teacherSubjects[t]).some(function(sn) {
+        return sn === targetSubject || sn.indexOf(targetSubject) >= 0 || targetSubject.indexOf(sn) >= 0;
+      }));
+      var sameCls = !!(targetClass && teacherClasses[t] && teacherClasses[t][targetClass]);
+      var dLoad = dayLoadMap[t] || 0;
+      var wLoad = weekLoadMap[t] || 0;
+      available.push({
+        teacher: t,
+        dayLoad: dLoad,
+        weekLoad: wLoad,
+        sameSubject: sameSub,
+        sameClass: sameCls,
+        rankScore: dLoad * 10 - (sameSub ? 8 : 0) - (sameCls ? 4 : 0) + wLoad * 0.2
+      });
+    });
+
+    available.sort(function(a, b) {
+      return a.rankScore - b.rankScore || a.dayLoad - b.dayLoad || a.weekLoad - b.weekLoad || a.teacher.localeCompare(b.teacher, 'th');
+    });
+
+    return { available: available, busy: busy, alreadySubbing: subbing, alsoAbsent: absentList };
+  }
+
+  return {
+    days: days,
+    SPECIAL_CATALOG: SPECIAL_CATALOG,
+    clean: clean,
+    defaultConfig: defaultConfig,
+    classifyPlan: classifyPlan,
+    periods: periods,
+    conflicts: conflicts,
+    check: check,
+    generate: generate,
+    generateAll: generateAll,
+    analyzeWorkload: analyzeWorkload,
+    findAvailableSubstitutes: findAvailableSubstitutes
+  };
+})();
+</script>
