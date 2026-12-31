@@ -719,27 +719,31 @@
 
     var win = window.open('', '_blank', 'width=860,height=900');
     if (!win) return alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อพิมพ์บันทึกข้อความ');
+    var docFont = (typeof window.getPo5DocFontCss === 'function')
+      ? window.getPo5DocFontCss()
+      : "'TH SarabunPSK','TH Sarabun New','Sarabun',serif";
+    var dFmt = (typeof window.toPo5DocDigits === 'function') ? window.toPo5DocDigits : function(v) { return String(v == null ? '' : v); };
     var html =
       '<!doctype html><html lang="th"><head><meta charset="utf-8"><title>' + subEsc_(title) + '</title>' +
       '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">' +
-      '<style>@page{size:A4 portrait;margin:22mm 20mm;}body{font-family:"Sarabun",sans-serif;font-size:15pt;line-height:1.65;color:#000;}.bold{font-weight:700;}</style></head><body>' +
-      '<h2 style="text-align:center;font-size:19pt;font-weight:700;margin:0 0 18px 0;">บันทึกข้อความ</h2>' +
-      '<table style="width:100%;border:none;margin-bottom:18px;font-size:15pt;">' +
-        '<tr><td style="width:55%;"><span class="bold">ส่วนราชการ</span> ' + subEsc_(school) + '</td><td style="text-align:right;"><span class="bold">วันที่</span> ' + subEsc_(r.targetDate || '................................') + '</td></tr>' +
-        '<tr><td colspan="2"><span class="bold">เรื่อง</span> ' + subEsc_(title) + '</td></tr>' +
+      '<style>@page{size:A4 portrait;margin:20mm 20mm 20mm 28mm;}body{font-family:' + docFont + ';font-size:16pt;line-height:1.45;color:#000;}.bold{font-weight:700;}</style></head><body>' +
+      '<h2 style="text-align:center;font-size:22pt;font-weight:700;margin:0 0 16px 0;">บันทึกข้อความ</h2>' +
+      '<table style="width:100%;border:none;margin-bottom:16px;font-size:16pt;">' +
+        '<tr><td style="width:55%;"><span class="bold">ส่วนราชการ</span> ' + subEsc_(dFmt(school)) + '</td><td style="text-align:right;"><span class="bold">วันที่</span> ' + subEsc_(dFmt(r.targetDate || '................................')) + '</td></tr>' +
+        '<tr><td colspan="2"><span class="bold">เรื่อง</span> ' + subEsc_(dFmt(title)) + '</td></tr>' +
       '</table>' +
-      '<div style="margin-bottom:14px;"><span class="bold">เรียน</span> ผู้อำนวยการ ' + subEsc_(school) + '</div>' +
-      '<div style="text-indent:2.5em;text-align:justify;margin-bottom:10px;">ด้วยข้าพเจ้า <span class="bold">' + subEsc_(r.absentTeacher || '-') + '</span> มีความจำเป็นต้อง ' + subEsc_(r.reason || '-') + ' ในวันที่ <span class="bold">' + subEsc_(r.targetDate || '-') + '</span> จึงไม่สามารถปฏิบัติหน้าที่สอนตามตารางเรียนปกติได้</div>' +
-      '<div style="text-indent:2.5em;text-align:justify;">ในการนี้ เพื่อให้การจัดการเรียนการสอนเป็นไปด้วยความเรียบร้อย จึงขอ' + (r.type === 'SWAP' ? 'แลกเปลี่ยนคาบสอนกับ ' : 'มอบหมายให้ ') + '<span class="bold">' + subEsc_(assignee) + '</span> ปฏิบัติหน้าที่สอนแทนในรายวิชา <span class="bold">' + subEsc_(r.subject || '-') + '</span> ชั้น <span class="bold">' + subEsc_(r.className || '-') + '</span> (' + subEsc_(r.day || '-') + ' คาบเรียนที่ <span class="bold">' + subEsc_(r.period || '-') + '</span>)</div>' +
+      '<div style="margin-bottom:14px;"><span class="bold">เรียน</span> ผู้อำนวยการ ' + subEsc_(dFmt(school)) + '</div>' +
+      '<div style="text-indent:2.5em;text-align:justify;margin-bottom:10px;">ด้วยข้าพเจ้า <span class="bold">' + subEsc_(dFmt(r.absentTeacher || '-')) + '</span> มีความจำเป็นต้อง ' + subEsc_(dFmt(r.reason || '-')) + ' ในวันที่ <span class="bold">' + subEsc_(dFmt(r.targetDate || '-')) + '</span> จึงไม่สามารถปฏิบัติหน้าที่สอนตามตารางเรียนปกติได้</div>' +
+      '<div style="text-indent:2.5em;text-align:justify;">ในการนี้ เพื่อให้การจัดการเรียนการสอนเป็นไปด้วยความเรียบร้อย จึงขอ' + (r.type === 'SWAP' ? 'แลกเปลี่ยนคาบสอนกับ ' : 'มอบหมายให้ ') + '<span class="bold">' + subEsc_(dFmt(assignee)) + '</span> ปฏิบัติหน้าที่สอนแทนในรายวิชา <span class="bold">' + subEsc_(dFmt(r.subject || '-')) + '</span> ชั้น <span class="bold">' + subEsc_(dFmt(r.className || '-')) + '</span> (' + subEsc_(dFmt(r.day || '-')) + ' คาบเรียนที่ <span class="bold">' + subEsc_(dFmt(r.period || '-')) + '</span>)</div>' +
       '<div style="text-indent:2.5em;margin-top:14px;margin-bottom:36px;">จึงเรียนมาเพื่อโปรดพิจารณาอนุมัติ</div>' +
-      '<table style="width:100%;text-align:center;margin-top:28px;font-size:15pt;"><tr>' +
-        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(r.absentTeacher || '................................') + ')<br>ผู้ขออนุญาต</td>' +
-        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(assignee) + ')<br>ผู้รับมอบหมายสอนแทน / ผู้แลกคาบ</td>' +
+      '<table style="width:100%;text-align:center;margin-top:28px;font-size:16pt;"><tr>' +
+        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(dFmt(r.absentTeacher || '................................')) + ')<br>ผู้ขออนุญาต</td>' +
+        '<td style="width:50%;">ลงชื่อ..................................................<br>(' + subEsc_(dFmt(assignee)) + ')<br>ผู้รับมอบหมายสอนแทน / ผู้แลกคาบ</td>' +
       '</tr></table>' +
-      '<div style="margin-top:50px;border-top:1px solid #000;padding-top:18px;">' +
+      '<div style="margin-top:46px;border-top:1px solid #000;padding-top:18px;">' +
         '<div class="bold">คำสั่ง / ความเห็นของผู้อำนวยการสถานศึกษา</div>' +
         '<div style="margin-top:8px;">( &nbsp; ) อนุมัติ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ( &nbsp; ) ไม่อนุมัติ เนื่องจาก......................................................................</div>' +
-        '<div style="text-align:center;margin-top:36px;">ลงชื่อ..................................................<br>(' + subEsc_(dir || '................................') + ')<br>ผู้อำนวยการ' + subEsc_(school) + '</div>' +
+        '<div style="text-align:center;margin-top:36px;">ลงชื่อ..................................................<br>(' + subEsc_(dFmt(dir || '................................')) + ')<br>ผู้อำนวยการ' + subEsc_(dFmt(school)) + '</div>' +
       '</div></body></html>';
     win.document.write(html);
     win.document.close();
