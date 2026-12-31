@@ -11,6 +11,8 @@
   var schLoaded = false;
   var schLoading = false;
   var schSaving = false;
+  var schGenerating = false;
+  var schSourceCache_ = Object.create(null);
   var schLoadId = 0;
   var schDirtyClasses = {};
   var schConfigDirty = false;
@@ -147,6 +149,7 @@
 
         globalMasterSchedule = res.schedule;
         schSourceSubjects = res.subjects || [];
+        schSourceCache_ = Object.create(null);
         schSubjectSheetName = res.subjectSheetName || '';
         window.globalSubjects = schSourceSubjects;
         globalTeachersList = res.allTeachers || [];
@@ -163,13 +166,30 @@
         schSyncDirtySaveButton_();
 
         populateScheduleFilters();
-        getAllScheduleClasses_().forEach(function(cls) { getSubjectsForClass_(cls); });
+        var planLookupByClass = Object.create(null);
+        getAllScheduleClasses_().forEach(function(cls) {
+          var list = getSubjectsForClass_(cls);
+          var byKey = Object.create(null);
+          for (var li = 0; li < list.length; li++) {
+            byKey['C:' + list[li].code] = list[li];
+            byKey['N:' + list[li].name] = list[li];
+          }
+          planLookupByClass[cls] = byKey;
+        });
 
-        // Enrich saved slots with plan metadata (category, hasCredit, evalType, teacher)
+        // Enrich saved slots with plan metadata in O(N) without re-filtering subjects
         globalMasterSchedule.forEach(function(slot) {
-          var p = getSubjectsForClass_(slot.className).find(function(x) {
-            return x.code === slot.subjectCode || x.name === slot.subjectName;
-          });
+          var byKey = planLookupByClass[slot.className];
+          if (!byKey) {
+            var list = getSubjectsForClass_(slot.className);
+            byKey = Object.create(null);
+            for (var li = 0; li < list.length; li++) {
+              byKey['C:' + list[li].code] = list[li];
+              byKey['N:' + list[li].name] = list[li];
+            }
+            planLookupByClass[slot.className] = byKey;
+          }
+          var p = byKey['C:' + slot.subjectCode] || byKey['N:' + slot.subjectName] || null;
           if (p) {
             slot.subjectCode = p.code;
             slot.subjectName = p.name;
@@ -212,24 +232,29 @@
   }
 
   function schSourceForClass_(cls) {
-    var key = schNormalizeClass_(cls), grade = key.split('/')[0];
-    var exact = schSourceSubjects.filter(function(s) { return schNormalizeClass_(s.classLevel) === key; });
-    var gradeOnly = schSourceSubjects.filter(function(s) { return schNormalizeClass_(s.classLevel) === grade; });
-    var common = schSourceSubjects.filter(function(s) {
-      return ['ทุกชั้น', 'ทุกระดับชั้น', 'all'].indexOf(String(s.classLevel || '').trim().toLowerCase()) >= 0;
-    });
-    var fallback = schSourceSubjects.filter(function(s) {
+    var key = schNormalizeClass_(cls);
+    if (schSourceCache_[key]) return schSourceCache_[key];
+    var grade = key.split('/')[0];
+    var exact = [], gradeOnly = [], common = [], fallback = [];
+    for (var i = 0; i < schSourceSubjects.length; i++) {
+      var s = schSourceSubjects[i];
       var level = schNormalizeClass_(s.classLevel);
-      if (key !== grade + '/1') return level === grade + '/1';
-      return !exact.length && !gradeOnly.length && level.split('/')[0] === grade;
-    });
-    var seen = {};
-    return exact.concat(gradeOnly, common, fallback).filter(function(subject) {
-      var code = String(subject.code || '').trim();
-      if (!code || seen[code]) return false;
+      if (level === key) exact.push(s);
+      else if (level === grade) gradeOnly.push(s);
+      else if (['ทุกชั้น', 'ทุกระดับชั้น', 'all'].indexOf(String(s.classLevel || '').trim().toLowerCase()) >= 0) common.push(s);
+      else if ((key !== grade + '/1' && level === grade + '/1') || (key === grade + '/1' && level.split('/')[0] === grade)) fallback.push(s);
+    }
+    var merged = exact.concat(gradeOnly, common, (!exact.length && !gradeOnly.length) || key !== grade + '/1' ? fallback : []);
+    var seen = Object.create(null);
+    var res = [];
+    for (var j = 0; j < merged.length; j++) {
+      var code = String(merged[j].code || '').trim();
+      if (!code || seen[code]) continue;
       seen[code] = true;
-      return true;
-    });
+      res.push(merged[j]);
+    }
+    schSourceCache_[key] = res;
+    return res;
   }
 
   function getSubjectsForClass_(cls) {
@@ -372,9 +397,9 @@
       '<span class="rounded-full bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 font-bold">🔒 ล็อก ' + lockedCnt + ' คาบ</span>';
   }
 
-  function renderPaletteCard_(cls, p, i) {
+  function renderPaletteCard_(cls, p, i, usedMap) {
     var meta = SchoolSchedule.classifyPlan(p);
-    var used = globalMasterSchedule.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
+    var used = usedMap ? (usedMap[p.code] || 0) : globalMasterSchedule.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
     var done = used >= Number(p.weeklyPeriods || 0);
     var catCls = meta.category === 'REMEDIAL' ? 'sch-card-remedial' : (meta.category === 'ACTIVITY' ? 'sch-card-activity' : '');
     var badgeHtml = meta.category === 'REMEDIAL'
@@ -399,6 +424,22 @@
     var plans = getSubjectsForClass_(cls);
     renderPlanSummaryBar_(cls, plans);
 
+    // Single O(N) pass to index grid cells and per-subject placed counts
+    var cellMap = Object.create(null);
+    var usedByCode = Object.create(null);
+    for (var gi = 0; gi < globalMasterSchedule.length; gi++) {
+      var gSlot = globalMasterSchedule[gi];
+      if (gSlot.className === cls) {
+        usedByCode[gSlot.subjectCode] = (usedByCode[gSlot.subjectCode] || 0) + 1;
+      }
+      var matchView = schViewMode === 'class' ? (gSlot.className === cls) : (gSlot.teacher === teacher);
+      if (matchView) {
+        var ck = gSlot.day + '|' + String(gSlot.period);
+        if (!cellMap[ck]) cellMap[ck] = [];
+        cellMap[ck].push({ slot: gSlot, index: gi });
+      }
+    }
+
     // Left Palette grouped by Academic / Activity / Remedial
     var box = schElement('schUnassignedBox');
     if (box) {
@@ -410,15 +451,15 @@
       var palHtml = schSourceForClass_(cls).length ? '' : '<p class="p-2 text-xs text-amber-800 bg-amber-50 rounded-lg border border-amber-200">ยังไม่พบรายวิชาในฐานข้อมูลสำหรับ ' + schEscape(cls) + ' กรุณาตรวจในเมนูรายวิชาแล้วกดโหลดล่าสุด</p>';
       if (groups.ACADEMIC.length) {
         palHtml += '<div class="sch-palette-group bg-sky-50 text-sky-900 border border-sky-200"><span>📘 รายวิชาเรียน (คิดหน่วยกิต)</span><span>' + groups.ACADEMIC.length + ' วิชา</span></div>';
-        palHtml += groups.ACADEMIC.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+        palHtml += groups.ACADEMIC.map(function(x) { return renderPaletteCard_(cls, x.p, x.i, usedByCode); }).join('');
       }
       if (groups.ACTIVITY.length) {
         palHtml += '<div class="sch-palette-group bg-emerald-50 text-emerald-900 border border-emerald-200"><span>🟢 กิจกรรมพัฒนาผู้เรียน (ผ/มผ)</span><span>' + groups.ACTIVITY.length + ' รายการ</span></div>';
-        palHtml += groups.ACTIVITY.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+        palHtml += groups.ACTIVITY.map(function(x) { return renderPaletteCard_(cls, x.p, x.i, usedByCode); }).join('');
       }
       if (groups.REMEDIAL.length) {
         palHtml += '<div class="sch-palette-group bg-orange-50 text-orange-900 border border-orange-200"><span>🟠 ซ่อมเสริม (ไม่มีหน่วยกิต • ผ/มผ)</span><span>' + groups.REMEDIAL.length + ' รายการ</span></div>';
-        palHtml += groups.REMEDIAL.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+        palHtml += groups.REMEDIAL.map(function(x) { return renderPaletteCard_(cls, x.p, x.i, usedByCode); }).join('');
       }
       box.innerHTML = palHtml;
     }
@@ -440,10 +481,7 @@
       html += '<tr><th class="' + day.color + '">' + day.label + '</th>';
       SCH_PERIODS.forEach(function(p) {
         if (p.isLunch) { html += '<td class="sch-lunch">พักกลางวัน</td>'; return; }
-        var matches = globalMasterSchedule.map(function(slot, i) { return { slot: slot, index: i }; }).filter(function(x) {
-          return x.slot.day === day.key && String(x.slot.period) === p.p &&
-            (schViewMode === 'class' ? x.slot.className === cls : x.slot.teacher === teacher);
-        });
+        var matches = cellMap[day.key + '|' + p.p] || [];
         html += '<td class="sch-cell-drop" ondragover="schAllowDrop(event)" ondragleave="schDragLeave(event)" ' +
           'ondrop="onSchDropSlot(event,' + di + ',\'' + p.p + '\')" onclick="schClickCell(' + di + ',\'' + p.p + '\')">';
         if (!matches.length) {
@@ -565,50 +603,71 @@
   }
 
   function autoGenerateSchedule() {
-    if (!schReady() || schViewMode !== 'class') return;
+    if (!schReady() || schViewMode !== 'class' || schGenerating) return;
     var cls = schClass();
-    var result = SchoolSchedule.generate(globalMasterSchedule, cls, getSubjectsForClass_(cls), schConfig);
-    globalMasterSchedule = result.schedule;
-    schMarkDirty(cls);
-    schInvalidate();
-    renderScheduleGrid();
-    schCheck();
-    if (result.remaining.length) {
-      alert('จัดตาราง ' + cls + ' เสร็จแล้ว แต่ยังลงไม่ครบ: ' +
-        result.remaining.map(function(r) { return r.name + ' ' + r.count + ' คาบ'; }).join(', ') +
-        '\nกรุณาตรวจครูผู้สอน ห้องพิเศษ หรือปรับจำนวนคาบในแผนให้พอดีครับ');
-    } else {
-      alert('✅ จัดตารางอัตโนมัติ ' + cls + ' ครบทุกคาบเรียบร้อย (คงคาบล็อก 🔒 ไว้ทั้งหมด) กด "บันทึกห้องนี้" เพื่อยืนยันครับ');
-    }
+    schGenerating = true;
+    schStatus('⏳ กำลังจัดตารางอัตโนมัติ ' + cls + '...');
+    setTimeout(function() {
+      try {
+        var result = SchoolSchedule.generate(globalMasterSchedule, cls, getSubjectsForClass_(cls), schConfig);
+        globalMasterSchedule = result.schedule;
+        schMarkDirty(cls);
+        schInvalidate();
+        renderScheduleGrid();
+        schCheck();
+        schStatus('✅ จัดตาราง ' + cls + ' เสร็จใน ' + (result.elapsedMs || 0) + ' ms (ยังไม่บันทึก)');
+        if (result.remaining.length) {
+          alert('จัดตาราง ' + cls + ' เสร็จแล้ว (' + (result.elapsedMs || 0) + ' ms) แต่ยังลงไม่ครบ: ' +
+            result.remaining.map(function(r) { return r.name + ' ' + r.count + ' คาบ'; }).join(', ') +
+            '\nกรุณาตรวจครูผู้สอน ห้องพิเศษ หรือปรับจำนวนคาบในแผนให้พอดีครับ');
+        } else {
+          alert('✅ จัดตารางอัตโนมัติ ' + cls + ' ครบทุกคาบเรียบร้อย (' + (result.elapsedMs || 0) + ' ms • คงคาบล็อก 🔒 ไว้ทั้งหมด) กด "บันทึกห้องนี้" เพื่อยืนยันครับ');
+        }
+      } catch (err) {
+        schStatus('จัดตารางไม่สำเร็จ: ' + (err && err.message || err), true);
+      } finally {
+        schGenerating = false;
+      }
+    }, 25);
   }
 
   function autoGenerateAllClasses() {
-    if (!schReady()) return;
+    if (!schReady() || schGenerating) return;
     var allClasses = getAllScheduleClasses_().filter(function(c) {
       return getSubjectsForClass_(c).reduce(function(sum, p) { return sum + Number(p.weeklyPeriods || 0); }, 0) > 0;
     });
     if (!allClasses.length) return alert('ยังไม่พบแผนรายวิชาของห้องเรียน');
     if (!confirm('ต้องการจัดตารางอัตโนมัติพร้อมกันทั้งโรงเรียน (' + allClasses.length + ' ห้อง) ใช่หรือไม่?\n• คาบที่ล็อกไว้ 🔒 ในทุกห้องจะไม่ถูกเคลื่อนย้าย\n• ระบบจะเกลี่ยไม่ให้ครูและห้องพิเศษชนกันทั้งโรงเรียน')) return;
 
-    var plansMap = {};
-    allClasses.forEach(function(c) { plansMap[c] = getSubjectsForClass_(c); });
-    var res = SchoolSchedule.generateAll(globalMasterSchedule, allClasses, plansMap, schConfig);
-    globalMasterSchedule = res.schedule;
-    allClasses.forEach(function(c) { schDirtyClasses[c] = true; });
-    schSyncDirtySaveButton_();
-    schStatus('จัดอัตโนมัติทั้งโรงเรียนแล้ว (ยังไม่บันทึก ' + Object.keys(schDirtyClasses).length + ' ห้อง) — กด "บันทึกทุกห้องที่แก้"');
-    schInvalidate();
-    renderScheduleGrid();
-    var issues = schCheck(allClasses);
-    var msg = '✅ จัดตารางอัตโนมัติทั้งโรงเรียน ' + allClasses.length + ' ห้องเรียบร้อย!';
-    if (res.totalMissing > 0) {
-      msg += '\n⚠️ ยังมี ' + res.totalMissing + ' คาบที่ลงไม่ได้เนื่องจากติดครูชนหรือแผนคาบเกิน:\n' +
-        Object.keys(res.missingByClass).map(function(c) {
-          return '- ' + c + ': ' + res.missingByClass[c].map(function(r) { return r.name + ' (' + r.count + ')'; }).join(', ');
-        }).join('\n');
-    }
-    msg += '\n\nกดปุ่ม "บันทึกทุกห้องที่แก้" สีเขียวด้านบนเพื่อบันทึกลง Google Sheets ได้เลยครับ';
-    alert(msg);
+    schGenerating = true;
+    schStatus('⏳ กำลังจัดตารางอัตโนมัติทั้งโรงเรียน ' + allClasses.length + ' ห้อง...');
+    setTimeout(function() {
+      try {
+        var plansMap = {};
+        allClasses.forEach(function(c) { plansMap[c] = getSubjectsForClass_(c); });
+        var res = SchoolSchedule.generateAll(globalMasterSchedule, allClasses, plansMap, schConfig);
+        globalMasterSchedule = res.schedule;
+        allClasses.forEach(function(c) { schDirtyClasses[c] = true; });
+        schSyncDirtySaveButton_();
+        schStatus('✅ จัดอัตโนมัติทั้งโรงเรียน ' + allClasses.length + ' ห้องเสร็จใน ' + (res.elapsedMs || 0) + ' ms (ยังไม่บันทึก ' + Object.keys(schDirtyClasses).length + ' ห้อง)');
+        schInvalidate();
+        renderScheduleGrid();
+        schCheck(allClasses);
+        var msg = '✅ จัดตารางอัตโนมัติทั้งโรงเรียน ' + allClasses.length + ' ห้องเรียบร้อย! (ใช้เวลา ' + (res.elapsedMs || 0) + ' ms)';
+        if (res.totalMissing > 0) {
+          msg += '\n⚠️ ยังมี ' + res.totalMissing + ' คาบที่ลงไม่ได้เนื่องจากติดครูชนหรือแผนคาบเกิน:\n' +
+            Object.keys(res.missingByClass).map(function(c) {
+              return '- ' + c + ': ' + res.missingByClass[c].map(function(r) { return r.name + ' (' + r.count + ')'; }).join(', ');
+            }).join('\n');
+        }
+        msg += '\n\nกดปุ่ม "บันทึกทุกห้องที่แก้" สีเขียวด้านบนเพื่อบันทึกลง Google Sheets ได้เลยครับ';
+        alert(msg);
+      } catch (err) {
+        schStatus('จัดตารางทั้งโรงเรียนไม่สำเร็จ: ' + (err && err.message || err), true);
+      } finally {
+        schGenerating = false;
+      }
+    }, 25);
   }
 
   function schCheck(customClasses) {
