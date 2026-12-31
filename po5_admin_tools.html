@@ -1,0 +1,1066 @@
+<!-- ========================================================================= -->
+<!-- po5_admin_tools.html                                                      -->
+<!-- Organized 5-Tab Settings UI (Procurement-Style Security & License Cards), -->
+<!-- Promotion Wizard, Term Lock, Audit Log, Update Checker, 1-Click Migrator, -->
+<!-- Backup, Setup Wizard, Real Dashboard Progress & Pre-Print Checklist       -->
+<!-- ========================================================================= -->
+
+<!-- 1. Setup Wizard Dialog (สำหรับโรงเรียนที่เริ่มใช้งานครั้งแรก) -->
+<dialog id="po5SetupWizardDialog" class="m-auto w-[min(95vw,640px)] rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl backdrop:bg-slate-900/50">
+  <form id="po5SetupWizardForm" class="space-y-4">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+      <div>
+        <span class="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200">Setup Wizard • เริ่มต้นใช้งานใน 3 นาที</span>
+        <h2 class="text-lg font-extrabold text-slate-900 mt-1">ตั้งค่าโรงเรียนเริ่มต้น</h2>
+        <p class="text-xs text-slate-500">ระบบจะสร้างชีตที่จำเป็นทั้งหมดให้อัตโนมัติ ข้อมูลทั้งหมดจัดเก็บใน Google Drive ของโรงเรียนคุณ 100%</p>
+      </div>
+      <button type="button" onclick="document.getElementById('po5SetupWizardDialog').close()" class="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">ชื่อโรงเรียน *
+        <input name="schoolName" required maxlength="200" placeholder="เช่น โรงเรียนบ้าน..." class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">รหัสสถานศึกษา (10 หลัก)
+        <input name="schoolCode" maxlength="20" placeholder="เช่น 1041010001" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">ระดับชั้นที่เปิดสอน
+        <select name="schoolLevelMode" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="EARLY_PRIMARY">อนุบาล (อ.2–อ.3) + ประถม (ป.1–ป.6)</option>
+          <option value="PRIMARY_ONLY">ประถมศึกษาอย่างเดียว (ป.1–ป.6)</option>
+        </select>
+      </label>
+      <label class="text-xs font-semibold text-slate-700">สำนักงานเขตพื้นที่การศึกษา (สพท.)
+        <input name="area" maxlength="200" placeholder="เช่น สำนักงานเขตพื้นที่การศึกษาประถมศึกษา..." class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">ตำบล / อำเภอ / จังหวัด
+        <div class="mt-1 grid grid-cols-3 gap-1.5">
+          <input name="subDistrict" maxlength="80" placeholder="ตำบล" class="rounded-lg border border-slate-300 px-2 py-2 text-xs">
+          <input name="district" maxlength="80" placeholder="อำเภอ" class="rounded-lg border border-slate-300 px-2 py-2 text-xs">
+          <input name="province" maxlength="80" placeholder="จังหวัด" class="rounded-lg border border-slate-300 px-2 py-2 text-xs">
+        </div>
+      </label>
+      <label class="text-xs font-semibold text-slate-700">ผู้อำนวยการโรงเรียน
+        <input name="director" maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">หัวหน้างานวิชาการ
+        <input name="academicHead" maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">นายทะเบียน
+        <input name="registrar" maxlength="200" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+      </label>
+      <label class="text-xs font-semibold text-slate-700">ปีการศึกษา / ภาคเรียนปัจจุบัน
+        <div class="mt-1 flex gap-1.5">
+          <input name="activeYear" value="2569" pattern="[0-9]{4}" maxlength="4" required class="w-24 rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+          <select name="activeTerm" class="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+            <option value="1">ภาคเรียนที่ 1</option>
+            <option value="2">ภาคเรียนที่ 2</option>
+          </select>
+        </div>
+      </label>
+      <label class="text-xs font-semibold text-slate-700 sm:col-span-2">License Key (ถ้ามี)
+        <input name="licenseKey" maxlength="64" placeholder="PO5-XXXX-XXXX-XXXX-XXXX (ไม่บังคับในครั้งแรก)" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase">
+      </label>
+      <label class="sm:col-span-2 flex items-center gap-2 text-xs text-slate-700">
+        <input type="checkbox" name="initDefaultSubjects" checked class="rounded border-slate-300">
+        <span>สร้างรายวิชาพื้นฐานมาตรฐาน ป.1–ป.6 ให้อัตโนมัติ (กรณีชีตรายวิชายังว่างอยู่)</span>
+      </label>
+    </div>
+    <p id="po5SetupWizardStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+      <button type="button" onclick="document.getElementById('po5SetupWizardDialog').close()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">ข้ามไปก่อน</button>
+      <button type="submit" class="rounded-lg bg-indigo-700 px-5 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50">เริ่มสร้างชีตและบันทึกตั้งค่า</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 2. Pre-Print Checklist Dialog -->
+<dialog id="po5PrePrintDialog" class="m-auto w-[min(95vw,680px)] rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl backdrop:bg-slate-900/50">
+  <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+    <div>
+      <h2 class="text-base font-extrabold text-slate-900"><i class="fas fa-clipboard-check text-emerald-600 mr-1.5"></i>ตรวจความครบถ้วนก่อนพิมพ์เอกสาร (ปพ.5 / ปพ.6 / ปพ.8)</h2>
+      <p id="po5PrePrintMeta" class="text-xs text-slate-500 mt-0.5"></p>
+    </div>
+    <button type="button" onclick="document.getElementById('po5PrePrintDialog').close()" class="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button>
+  </div>
+  <div class="mt-3 flex flex-wrap gap-2 items-center">
+    <select id="po5PrePrintClass" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold"></select>
+    <button type="button" onclick="runPo5PrePrintChecklist()" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"><i class="fas fa-search mr-1"></i>ตรวจสอบ</button>
+    <span id="po5PrePrintSummaryBadge" class="text-xs font-bold"></span>
+  </div>
+  <div id="po5PrePrintBody" class="mt-3 max-h-[55vh] overflow-y-auto space-y-2 text-xs"></div>
+  <div class="mt-4 flex justify-end border-t border-slate-200 pt-3">
+    <button type="button" onclick="document.getElementById('po5PrePrintDialog').close()" class="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-bold text-slate-700">ปิดหน้าต่าง</button>
+  </div>
+</dialog>
+
+<!-- 3. Modal: ปลดล็อก / ใส่ License Key เปลี่ยนชื่อโรงเรียน -->
+<dialog id="po5UnlockLicenseDialog" class="m-auto w-[min(95vw,480px)] rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl backdrop:bg-slate-900/50">
+  <form id="po5UnlockLicenseForm" class="space-y-4">
+    <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+      <div>
+        <h2 class="text-base font-extrabold text-slate-900">🔓 ปลดล็อก / ใส่ License Key เปลี่ยนชื่อโรงเรียน</h2>
+        <p class="text-xs text-slate-500 mt-0.5">กรอกชื่อโรงเรียนใหม่พร้อมรหัส License Key (หรือรหัสผู้พัฒนา)</p>
+      </div>
+      <button type="button" onclick="document.getElementById('po5UnlockLicenseDialog').close()" class="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button>
+    </div>
+    <label class="block text-xs font-bold text-slate-700">ชื่อโรงเรียนใหม่ *
+      <input id="po5LicSchoolName" required maxlength="200" placeholder="เช่น โรงเรียนโพนสูงพัฒนศึกษา" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </label>
+    <label class="block text-xs font-bold text-slate-700">รหัสสถานศึกษา 10 หลัก (ไม่บังคับ)
+      <input id="po5LicSchoolCode" maxlength="20" placeholder="เว้นว่างได้หาก License Key ออกตามชื่อโรงเรียน" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </label>
+    <label class="block text-xs font-bold text-slate-700">License Key หรือรหัสผู้พัฒนา *
+      <input id="po5LicKey" required maxlength="64" placeholder="PO5-XXXX-XXXX-XXXX-XXXX" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono uppercase">
+    </label>
+    <p id="po5LicStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+      <button type="button" onclick="document.getElementById('po5UnlockLicenseDialog').close()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">ยกเลิก</button>
+      <button type="submit" class="rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700">ยืนยันเปลี่ยนชื่อและลงทะเบียน</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 4. Modal: ออก License Key ให้ลูกค้า (สำหรับผู้พัฒนา) -->
+<dialog id="po5DevLicenseGenDialog" class="m-auto w-[min(95vw,500px)] rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl backdrop:bg-slate-900/50">
+  <form id="po5DevLicenseGenForm" class="space-y-4">
+    <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+      <div>
+        <h2 class="text-base font-extrabold text-blue-900">🔑 ออก License Key ให้ลูกค้า (สำหรับผู้พัฒนา)</h2>
+        <p class="text-xs text-slate-500 mt-0.5">สร้างรหัสปลดล็อกเฉพาะโรงเรียนเพื่อส่งมอบให้ลูกค้า (ไม่กระทบชื่อโรงเรียนในไฟล์นี้)</p>
+      </div>
+      <button type="button" onclick="document.getElementById('po5DevLicenseGenDialog').close()" class="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button>
+    </div>
+    <label class="block text-xs font-bold text-slate-700">รหัสยืนยันผู้พัฒนา *
+      <input id="po5DevPinInput" type="password" required autocomplete="off" maxlength="64" placeholder="กรอกรหัสผู้พัฒนา" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </label>
+    <label class="block text-xs font-bold text-slate-700">ชื่อโรงเรียนของลูกค้า *
+      <input id="po5DevCustSchoolName" required maxlength="200" placeholder="เช่น โรงเรียนโพนสูงพัฒนศึกษา" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </label>
+    <label class="block text-xs font-bold text-slate-700">รหัสสถานศึกษา 10 หลักของลูกค้า (ไม่บังคับ — แนะนำเว้นว่างให้ผูกตามชื่อโรงเรียน)
+      <input id="po5DevCustSchoolCode" maxlength="20" placeholder="เว้นว่าง = ผูกตามชื่อโรงเรียนอย่างเดียว" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </label>
+    <div id="po5DevGenOutputBox" class="hidden rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+      <div class="text-xs font-bold text-blue-900">License Key สำหรับ <span id="po5DevGenSchoolOut"></span></div>
+      <div class="flex items-center gap-2">
+        <input id="po5DevGenKeyOut" readonly class="flex-1 rounded-lg border border-blue-300 bg-white px-3 py-2 font-mono text-sm font-extrabold text-blue-800 tracking-wider">
+        <button type="button" onclick="copyPo5GeneratedLicenseKey()" class="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700">📋 คัดลอก</button>
+      </div>
+    </div>
+    <p id="po5DevGenStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+      <button type="button" onclick="document.getElementById('po5DevLicenseGenDialog').close()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">ปิด</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-5 py-2 text-xs font-bold text-white hover:bg-blue-700">🔑 สร้าง License Key</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ========================================================================= -->
+<!-- Template A: แท็บ 3 — รหัสผ่าน & ล็อกชื่อโรงเรียน / License (แบบโปรแกรมพัสดุ) -->
+<!-- ========================================================================= -->
+<template id="po5SettingsSecurityTemplate">
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+    <!-- การ์ดซ้าย: เปลี่ยนรหัสผ่านผู้ดูแลระบบ (admin) -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+      <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+        <span>🔑</span> <span>เปลี่ยนรหัสผ่านผู้ดูแลระบบ (admin)</span>
+      </h2>
+      <form id="po5InlineChangePwdForm" class="mt-4 space-y-3.5">
+        <label class="block text-xs font-bold text-slate-800">รหัสผ่านเดิม *
+          <input name="oldPassword" type="password" required autocomplete="current-password" maxlength="128" placeholder="กรอกรหัสผ่านปัจจุบัน"
+                 class="mt-1.5 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+        </label>
+        <label class="block text-xs font-bold text-slate-800">รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร) *
+          <input name="newPassword" type="password" required autocomplete="new-password" minlength="4" maxlength="128" placeholder="กรอกรหัสผ่านใหม่"
+                 class="mt-1.5 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+        </label>
+        <label class="block text-xs font-bold text-slate-800">ยืนยันรหัสผ่านใหม่ *
+          <input name="confirmPassword" type="password" required autocomplete="new-password" minlength="4" maxlength="128" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง"
+                 class="mt-1.5 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20">
+        </label>
+        <p id="po5InlinePwdStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+        <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-xs transition disabled:opacity-50">
+          <span>💾</span> <span>บันทึกรหัสผ่านใหม่</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- การ์ดขวา: รีเซ็ตรหัสผ่าน & ล็อกชื่อโรงเรียน -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+      <div>
+        <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+          <span class="inline-flex h-5 w-5 items-center justify-center rounded bg-blue-600 text-xs text-white">↻</span>
+          <span>รีเซ็ตรหัสผ่าน &amp; ล็อกชื่อโรงเรียน</span>
+        </h2>
+        <p class="mt-2.5 text-xs text-slate-600">หากต้องการคืนค่ารหัสผ่านผู้ดูแลระบบ (<strong>admin</strong>) กลับเป็นค่าเริ่มต้น (1234) สามารถกดปุ่มด้านล่างได้ทันที</p>
+        <button type="button" id="po5BtnResetAdminPwd" onclick="resetPo5AdminPassword()"
+                class="mt-3 inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition disabled:opacity-50">
+          <span>🔄</span> <span>รีเซ็ตรหัสผ่านเป็นค่าเริ่มต้น (1234)</span>
+        </button>
+        <p id="po5ResetPwdStatus" class="mt-2 text-xs font-semibold text-slate-700" role="status"></p>
+      </div>
+
+      <div class="border-t border-slate-200 pt-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5"><span>🏫</span> <span>สถานะการล็อกชื่อโรงเรียน</span></h3>
+          <span id="po5LicenseBadge" class="rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-600">รอลงทะเบียน License</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          <span>ชื่อปัจจุบัน:</span>
+          <strong id="po5LockCurrentSchoolName" class="text-slate-900">-</strong>
+          <span id="po5LockCurrentSchoolPill" class="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-800">🔒 ล็อกไว้</span>
+        </div>
+        <div class="flex flex-wrap gap-2.5 pt-1">
+          <button type="button" onclick="openPo5UnlockLicenseModal()"
+                  class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 shadow-2xs transition">
+            <span>🔓</span> <span>ปลดล็อก / ใส่ License Key เปลี่ยนชื่อโรงเรียน</span>
+          </button>
+          <button type="button" onclick="openPo5DevLicenseGenModal()"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition">
+            <span>🔑</span> <span>ออก License Key ให้ลูกค้า (สำหรับผู้พัฒนา)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ========================================================================= -->
+<!-- Template B: แท็บ 4 — เลื่อนชั้น & ล็อกผลการเรียน / Audit Log               -->
+<!-- ========================================================================= -->
+<template id="po5SettingsAcademicTemplate">
+  <!-- การ์ด 1: ขึ้นปีการศึกษาใหม่ & เลื่อนชั้นอัตโนมัติ -->
+  <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+      <div>
+        <h2 class="text-sm font-extrabold text-slate-900"><i class="fas fa-level-up-alt text-emerald-600 mr-1.5"></i>ขึ้นปีการศึกษาใหม่ &amp; เลื่อนชั้นอัตโนมัติ (เก็บทุกปีในชีตเดียว + ปพ.8 สะสม ป.1–ป.6)</h2>
+        <p class="text-xs text-slate-500 mt-0.5">ระบบจะเก็บภาพข้อมูลปีเก่าลงชีต <code class="bg-slate-100 px-1 rounded">year_archive</code>, บันทึกประวัติสะสม ปพ.8 ของนักเรียนทุกคน, สำรองไฟล์อัตโนมัติ และเลื่อนชั้น อ.2→ป.6 ให้ทันที</p>
+      </div>
+      <span id="po5ArchivedYearsBadge" class="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-800">ปีที่เก็บถาวร: -</span>
+    </div>
+    <div class="flex flex-wrap items-end gap-3">
+      <label class="text-xs font-bold text-slate-700">จากปีการศึกษา
+        <input id="po5PromoFromYear" type="number" min="2560" max="2650" class="mt-1 block w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+      </label>
+      <label class="text-xs font-bold text-slate-700">ขึ้นปีการศึกษาใหม่
+        <input id="po5PromoToYear" type="number" min="2561" max="2651" class="mt-1 block w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+      </label>
+      <label class="text-xs font-bold text-slate-700">วันที่อนุมัติผลปีใหม่
+        <input id="po5PromoApproveDate" maxlength="80" placeholder="31 มีนาคม 2571" class="mt-1 block w-48 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+      </label>
+      <button type="button" id="po5BtnPreviewPromo" onclick="previewPo5Promotion()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">1. พรีวิวรายชื่อเลื่อนชั้น</button>
+    </div>
+    <p id="po5PromoStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    <div id="po5PromoPreviewWrap" class="hidden space-y-2.5">
+      <div id="po5PromoSummaryBar" class="flex flex-wrap gap-2 text-xs font-bold"></div>
+      <div class="max-h-72 overflow-auto rounded-xl border border-slate-200 bg-white">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 sticky top-0 border-b border-slate-200">
+            <tr><th class="p-2">รหัส</th><th class="p-2">ชื่อ-สกุล</th><th class="p-2">ชั้นเดิม</th><th class="p-2">การดำเนินการ</th><th class="p-2">ชั้นปลายทาง</th></tr>
+          </thead>
+          <tbody id="po5PromoRows"></tbody>
+        </table>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <label class="flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" id="po5PromoAutoBackup" checked> สำรองไฟล์ Google Sheets ก่อนเลื่อนชั้นอัตโนมัติ</label>
+        <label class="flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" id="po5PromoLockOld" checked> ล็อกปีการศึกษาเก่าหลังปิดปีอัตโนมัติ</label>
+        <button type="button" id="po5BtnExecPromo" onclick="executePo5Promotion()" class="rounded-xl bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800">2. ยืนยันปิดปีเก่าและเลื่อนชั้นทั้งหมด</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- การ์ด 2 & 3: ล็อกผลการเรียน + Audit Log -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+      <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2.5"><i class="fas fa-lock text-amber-600 mr-1.5"></i>ล็อกผลการเรียนหลังอนุมัติ</h2>
+      <p class="text-xs text-slate-500">ป้องกันการแก้ไขคะแนน/เวลาเรียน/ประเมินย้อนหลังเมื่อพิมพ์เอกสารเสนอ ผอ. แล้ว (แอดมินปลดล็อกได้ทุกเมื่อ)</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <label class="text-xs font-bold text-slate-700">ปีการศึกษา
+          <input id="po5LockYear" type="number" min="2560" max="2650" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+        </label>
+        <label class="text-xs font-bold text-slate-700">ขอบเขต
+          <select id="po5LockTerm" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+            <option value="1">ภาคเรียนที่ 1</option>
+            <option value="2">ภาคเรียนที่ 2</option>
+            <option value="ALL">ทั้งปีการศึกษา</option>
+          </select>
+        </label>
+        <label class="col-span-2 text-xs font-bold text-slate-700">หมายเหตุ
+          <input id="po5LockNote" maxlength="160" placeholder="เช่น อนุมัติผลการเรียนแล้ว" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm">
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="togglePo5TermLock(true)" class="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700"><i class="fas fa-lock mr-1"></i>ล็อก</button>
+        <button type="button" onclick="togglePo5TermLock(false)" class="rounded-xl border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"><i class="fas fa-unlock mr-1"></i>ปลดล็อก</button>
+      </div>
+      <div id="po5LockList" class="flex flex-wrap gap-1.5 text-xs pt-1"></div>
+      <p id="po5LockStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h2 class="text-sm font-extrabold text-slate-900"><i class="fas fa-history text-indigo-600 mr-1.5"></i>ประวัติการแก้ไข (Audit Log)</h2>
+        <button type="button" onclick="loadPo5AuditLogs()" class="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50">โหลดประวัติล่าสุด</button>
+      </div>
+      <div class="max-h-64 overflow-auto rounded-xl border border-slate-200 bg-white">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 sticky top-0 border-b border-slate-200">
+            <tr><th class="p-2">วันเวลา</th><th class="p-2">ผู้ใช้</th><th class="p-2">รายการ</th><th class="p-2">เป้าหมาย</th></tr>
+          </thead>
+          <tbody id="po5AuditLogRows"><tr><td colspan="4" class="p-4 text-center text-slate-400">กด "โหลดประวัติล่าสุด" เพื่อดูบันทึกการทำงาน</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</template>
+
+<!-- ========================================================================= -->
+<!-- Template C: แท็บ 5 — อัปเดต, ย้ายข้อมูล 1 คลิก & สำรองข้อมูล              -->
+<!-- ========================================================================= -->
+<template id="po5SettingsSystemTemplate">
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+    <!-- สำรองข้อมูล & โครงสร้างชีต -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+      <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2.5"><i class="fas fa-cloud-download-alt text-emerald-600 mr-1.5"></i>สำรองข้อมูล &amp; โครงสร้างฐานข้อมูล</h2>
+      <p class="text-xs text-slate-500">ฐานข้อมูลอยู่ใน Google Drive ของโรงเรียนคุณ 100% — ผู้พัฒนาไม่สามารถเข้าถึงข้อมูลนักเรียนได้</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="po5BtnBackupNow" onclick="runPo5OneClickBackup()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"><i class="fas fa-cloud-download-alt mr-1"></i>สำรองไฟล์ลง Google Drive (1 คลิก)</button>
+        <button type="button" onclick="runPo5SchemaUpgrade()" class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"><i class="fas fa-wrench mr-1"></i>ตรวจ/สร้างชีตอัตโนมัติ</button>
+      </div>
+      <p id="po5BackupStatus" class="text-xs font-semibold text-slate-700" role="status"></p>
+    </section>
+
+    <!-- ตรวจหาอัปเดตเวอร์ชันใหม่ & อัปเดต 1 คลิกจาก GitHub -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900"><i class="fas fa-sync text-indigo-600 mr-1.5"></i>อัปเดตระบบ 1 คลิก (เชื่อม GitHub กลาง)</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">เชื่อมต่อกับ <code>xmax2336-star/po5-update</code> อัตโนมัติ (แบบเดียวกับโปรแกรมพัสดุ)</p>
+        </div>
+        <button type="button" onclick="checkPo5SystemUpdate()" class="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"><i class="fas fa-search mr-1"></i>เช็กอัปเดตตอนนี้</button>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input id="po5UpdateManifestUrl" type="url" value="https://raw.githubusercontent.com/xmax2336-star/po5-update/main/version.json" placeholder="https://raw.githubusercontent.com/xmax2336-star/po5-update/main/version.json" class="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono">
+        <button type="button" onclick="savePo5ManifestUrl()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">บันทึก URL</button>
+      </div>
+      <div id="po5UpdateResult" class="text-xs text-slate-600 space-y-2"></div>
+    </section>
+
+    <!-- นำเข้าข้อมูลจากเวอร์ชันเก่าใน 1 คลิก -->
+    <section class="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+      <h2 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2.5"><i class="fas fa-file-import text-blue-600 mr-1.5"></i>นำเข้าข้อมูลจากไฟล์เวอร์ชันเก่า (1-Click Version Migrator)</h2>
+      <p class="text-xs text-slate-500">เมื่อทำสำเนาไฟล์เวอร์ชันใหม่แล้ว วางลิงก์หรือ ID ของ Google Sheets เวอร์ชันเดิม ระบบจะดูดข้อมูลทุกชีตทุกปีการศึกษาข้ามมาให้ครบอัตโนมัติ</p>
+      <div class="flex flex-wrap gap-2">
+        <input id="po5MigrateSourceUrl" placeholder="วางลิงก์ https://docs.google.com/spreadsheets/d/... หรือ ID ไฟล์เดิม" class="flex-1 min-w-[260px] rounded-lg border border-slate-300 px-3 py-2 text-xs">
+        <button type="button" onclick="previewPo5Migration()" class="rounded-xl bg-slate-700 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">1. ตรวจไฟล์ต้นทาง</button>
+        <button type="button" id="po5BtnExecMigrate" disabled onclick="executePo5Migration()" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-40">2. ดูดข้อมูลทั้งหมด (1 คลิก)</button>
+      </div>
+      <div id="po5MigrateResult" class="text-xs text-slate-700"></div>
+    </section>
+  </div>
+</template>
+
+<script>
+  var po5PromoPreviewCache_ = null;
+  var po5MigrateVerifiedId_ = '';
+
+  function po5EscapeHtml_(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  window.switchPo5SettingsTab = function(tabName) {
+    window.mountPo5EnterpriseTools_();
+    var target = tabName || 'school';
+    document.querySelectorAll('#po5SettingsTabBar [data-set-tab]').forEach(function(btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-set-tab') === target);
+    });
+    document.querySelectorAll('#page-settings .po5-set-panel').forEach(function(panel) {
+      panel.classList.toggle('hidden', panel.id !== 'po5SettingsTab-' + target);
+    });
+  };
+
+  window.mountPo5EnterpriseTools_ = function() {
+    var secTab = document.getElementById('po5SettingsTab-security');
+    if (secTab && !document.getElementById('po5InlineChangePwdForm')) {
+      var t1 = document.getElementById('po5SettingsSecurityTemplate');
+      if (t1) secTab.appendChild(t1.content.cloneNode(true));
+      bindPo5InlinePwdForm_();
+    }
+    var acadTab = document.getElementById('po5SettingsTab-academic');
+    if (acadTab && !document.getElementById('po5PromoFromYear')) {
+      var t2 = document.getElementById('po5SettingsAcademicTemplate');
+      if (t2) acadTab.appendChild(t2.content.cloneNode(true));
+    }
+    var sysTab = document.getElementById('po5SettingsTab-system');
+    if (sysTab && !document.getElementById('po5BtnBackupNow')) {
+      var t3 = document.getElementById('po5SettingsSystemTemplate');
+      if (t3) sysTab.appendChild(t3.content.cloneNode(true));
+    }
+    var dash = document.getElementById('page-dashboard');
+    if (dash && !document.getElementById('po5RealDashboardPanel')) {
+      var panel = document.createElement('div');
+      panel.id = 'po5RealDashboardPanel';
+      panel.className = 'bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4';
+      panel.innerHTML =
+        '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<div>' +
+            '<h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-tasks text-indigo-600"></i>ความคืบหน้าการบันทึกงานวิชาการจริงรายห้อง</h2>' +
+            '<p id="po5DashProgressSub" class="text-xs text-slate-500 mt-0.5">กำลังคำนวณจากข้อมูลจริงใน Google Sheets...</p>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-2">' +
+            '<span id="po5DashOverallBadge" class="px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200">ภาพรวม -%</span>' +
+            '<button type="button" onclick="openPo5PrePrintChecklistModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"><i class="fas fa-clipboard-check mr-1"></i>เช็กความพร้อมก่อนพิมพ์ ปพ.</button>' +
+            '<button type="button" onclick="loadPo5RealDashboardProgress(true)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200"><i class="fas fa-redo mr-1"></i>อัปเดต</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="po5DashAlertBanner" class="hidden rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"></div>' +
+        '<div class="overflow-x-auto"><table class="w-full text-xs text-left border-collapse">' +
+          '<thead class="bg-slate-50 text-slate-600 border-y border-slate-200">' +
+            '<tr><th class="p-2">ชั้นเรียน</th><th class="p-2 text-center">นักเรียน</th><th class="p-2 text-center">เวลาเรียน</th><th class="p-2 text-center">นน.-สส.</th><th class="p-2 text-center">คะแนนวิชา</th><th class="p-2 text-center">คุณลักษณะฯ</th><th class="p-2 text-center">อ่านฯ</th><th class="p-2 text-center">กิจกรรมฯ</th><th class="p-2 text-center">รวม</th></tr>' +
+          '</thead>' +
+          '<tbody id="po5DashProgressBody"><tr><td colspan="9" class="p-4 text-center text-slate-400">กำลังโหลดข้อมูลความคืบหน้า...</td></tr></tbody>' +
+        '</table></div>';
+      dash.appendChild(panel);
+    }
+    if (dash && !document.getElementById('po5SecurityAlertBar')) {
+      var bar = document.createElement('div');
+      bar.id = 'po5SecurityAlertBar';
+      bar.className = 'hidden rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-800 flex flex-wrap items-center justify-between gap-2';
+      dash.insertBefore(bar, dash.firstChild);
+    }
+  };
+
+  function bindPo5InlinePwdForm_() {
+    var form = document.getElementById('po5InlineChangePwdForm');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = '1';
+    form.onsubmit = function(ev) {
+      ev.preventDefault();
+      var st = document.getElementById('po5InlinePwdStatus');
+      var oldP = form.elements.oldPassword.value;
+      var newP = form.elements.newPassword.value;
+      var confP = form.elements.confirmPassword.value;
+      if (newP !== confP) {
+        st.className = 'text-xs font-semibold text-rose-700';
+        st.textContent = '❌ รหัสผ่านใหม่และยืนยันรหัสผ่านใหม่ไม่ตรงกัน';
+        return;
+      }
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      st.className = 'text-xs font-semibold text-slate-600';
+      st.textContent = 'กำลังบันทึกรหัสผ่านใหม่...';
+      window.po5RunFresh.withSuccessHandler(function() {
+        btn.disabled = false;
+        form.reset();
+        st.className = 'text-xs font-semibold text-emerald-700';
+        st.textContent = '✅ เปลี่ยนรหัสผ่านใหม่เรียบร้อยแล้ว ระบบกำลังพาไปหน้าเข้าสู่ระบบใหม่...';
+        setTimeout(function() {
+          if (typeof endPo5AfterConfirmedDiscard_ === 'function') endPo5AfterConfirmedDiscard_();
+        }, 1200);
+      }).withFailureHandler(function(err) {
+        btn.disabled = false;
+        st.className = 'text-xs font-semibold text-rose-700';
+        st.textContent = '❌ ' + err.message;
+      }).changePassword(oldP, newP);
+    };
+  }
+
+  window.resetPo5AdminPassword = function() {
+    if (!confirm('ยืนยันรีเซ็ตรหัสผ่านผู้ดูแลระบบ (admin) กลับเป็นค่าเริ่มต้น (1234) ใช่หรือไม่?\nหลังรีเซ็ตระบบจะออกจากระบบเพื่อให้เข้าสู่ระบบใหม่ด้วยรหัส 1234')) return;
+    var btn = document.getElementById('po5BtnResetAdminPwd');
+    var st = document.getElementById('po5ResetPwdStatus');
+    if (btn) btn.disabled = true;
+    if (st) st.textContent = 'กำลังรีเซ็ตรหัสผ่าน...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      if (btn) btn.disabled = false;
+      if (st) st.textContent = '✅ ' + (res && res.message || 'รีเซ็ตรหัสผ่านเป็น 1234 แล้ว');
+      setTimeout(function() {
+        if (typeof endPo5AfterConfirmedDiscard_ === 'function') endPo5AfterConfirmedDiscard_();
+      }, 1200);
+    }).withFailureHandler(function(err) {
+      if (btn) btn.disabled = false;
+      if (st) st.textContent = '❌ ' + err.message;
+    }).resetAdminPasswordToDefault();
+  };
+
+  window.openPo5UnlockLicenseModal = function() {
+    var dlg = document.getElementById('po5UnlockLicenseDialog');
+    var form = document.getElementById('po5UnlockLicenseForm');
+    if (!dlg || !form) return;
+    var sc = window.globalSchoolSettings || {};
+    document.getElementById('po5LicSchoolName').value = sc.schoolName || '';
+    document.getElementById('po5LicSchoolCode').value = sc.schoolCode || '';
+    document.getElementById('po5LicKey').value = '';
+    document.getElementById('po5LicStatus').textContent = '';
+    form.onsubmit = function(ev) {
+      ev.preventDefault();
+      activatePo5License();
+    };
+    dlg.showModal();
+  };
+
+  window.openPo5DevLicenseGenModal = function() {
+    var dlg = document.getElementById('po5DevLicenseGenDialog');
+    var form = document.getElementById('po5DevLicenseGenForm');
+    if (!dlg || !form) return;
+    document.getElementById('po5DevPinInput').value = '';
+    document.getElementById('po5DevCustSchoolName').value = '';
+    document.getElementById('po5DevCustSchoolCode').value = '';
+    document.getElementById('po5DevGenOutputBox').classList.add('hidden');
+    document.getElementById('po5DevGenStatus').textContent = '';
+    form.onsubmit = function(ev) {
+      ev.preventDefault();
+      var pin = document.getElementById('po5DevPinInput').value.trim();
+      var name = document.getElementById('po5DevCustSchoolName').value.trim();
+      var code = document.getElementById('po5DevCustSchoolCode').value.trim();
+      var st = document.getElementById('po5DevGenStatus');
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      st.textContent = 'กำลังสร้าง License Key...';
+      window.po5RunFresh.withSuccessHandler(function(res) {
+        btn.disabled = false;
+        st.textContent = '✅ สร้าง License Key สำเร็จ สามารถคัดลอกส่งให้ลูกค้าได้ทันที';
+        document.getElementById('po5DevGenSchoolOut').textContent = res.schoolName + (res.schoolCode ? ' (' + res.schoolCode + ')' : '');
+        document.getElementById('po5DevGenKeyOut').value = res.licenseKey;
+        document.getElementById('po5DevGenOutputBox').classList.remove('hidden');
+      }).withFailureHandler(function(err) {
+        btn.disabled = false;
+        document.getElementById('po5DevGenOutputBox').classList.add('hidden');
+        st.textContent = '❌ ' + err.message;
+      }).generateCustomerLicenseKey(pin, name, code);
+    };
+    dlg.showModal();
+  };
+
+  window.copyPo5GeneratedLicenseKey = function() {
+    var inp = document.getElementById('po5DevGenKeyOut');
+    var st = document.getElementById('po5DevGenStatus');
+    if (!inp || !inp.value) return;
+    inp.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(inp.value).then(function() {
+        if (st) st.textContent = '📋 คัดลอก License Key แล้ว: ' + inp.value;
+      });
+    } else {
+      document.execCommand('copy');
+      if (st) st.textContent = '📋 คัดลอก License Key แล้ว: ' + inp.value;
+    }
+  };
+
+  window.renderPo5SecurityAndSetupBanners_ = function(boot) {
+    window.mountPo5EnterpriseTools_();
+    var bar = document.getElementById('po5SecurityAlertBar');
+    if (bar && boot) {
+      var msgs = [];
+      if (boot.user && boot.user.mustChangePassword) {
+        msgs.push('⚠️ บัญชี Admin ยังใช้รหัสผ่านเริ่มต้น (1234) กรุณาเปลี่ยนรหัสผ่านเพื่อความปลอดภัย');
+      }
+      if (boot.setupStatus && boot.setupStatus.needsWizard && boot.user && boot.user.role === 'ADMIN') {
+        msgs.push('🏫 ยังไม่ได้ตั้งค่าชื่อโรงเรียนและข้อมูลพื้นฐาน');
+      }
+      if (msgs.length) {
+        bar.classList.remove('hidden');
+        bar.innerHTML = '<span>' + po5EscapeHtml_(msgs.join(' • ')) + '</span>' +
+          '<div class="flex gap-2">' +
+          (boot.user && boot.user.mustChangePassword ? '<button type="button" onclick="switchMenu(\'settings\'); switchPo5SettingsTab(\'security\');" class="rounded-lg bg-rose-700 px-3 py-1 text-white">เปลี่ยนรหัสผ่านเดี๋ยวนี้</button>' : '') +
+          (boot.setupStatus && boot.setupStatus.needsWizard && boot.user && boot.user.role === 'ADMIN' ? '<button type="button" onclick="openPo5SetupWizard()" class="rounded-lg bg-indigo-700 px-3 py-1 text-white">เปิด Setup Wizard</button>' : '') +
+          '</div>';
+        if (boot.setupStatus && boot.setupStatus.needsWizard && boot.user && boot.user.role === 'ADMIN' && !window._po5WizardAutoShown) {
+          window._po5WizardAutoShown = true;
+          openPo5SetupWizard();
+        }
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+    if (boot && boot.appVersion) {
+      var vb = document.getElementById('po5AppVersionBadge');
+      if (vb) vb.textContent = 'v' + boot.appVersion;
+    }
+    if (boot && boot.licenseStatus) {
+      renderPo5LicenseBadge_(boot.licenseStatus);
+    }
+    if (boot && boot.schoolProfile && boot.schoolProfile.settings) {
+      var nm = boot.schoolProfile.settings.schoolName || '';
+      var lockNameEl = document.getElementById('po5LockCurrentSchoolName');
+      if (lockNameEl) lockNameEl.textContent = nm || 'ยังไม่ได้ตั้งชื่อโรงเรียน';
+    }
+    if (boot && boot.termLocks) {
+      window.po5TermLocks = boot.termLocks;
+      renderPo5LockList_(boot.termLocks);
+    }
+    if (boot && Array.isArray(boot.archivedYears)) {
+      var ab = document.getElementById('po5ArchivedYearsBadge');
+      if (ab) ab.textContent = 'ปีที่เก็บถาวร: ' + (boot.archivedYears.length ? boot.archivedYears.join(', ') : 'ยังไม่มี');
+    }
+  };
+
+  function pctCellHtml_(val) {
+    var n = Number(val) || 0;
+    var cls = n >= 90 ? 'bg-emerald-100 text-emerald-800' : (n >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-50 text-rose-700');
+    return '<span class="inline-block min-w-[44px] rounded-full px-2 py-0.5 font-bold ' + cls + '">' + n + '%</span>';
+  }
+
+  window.loadPo5RealDashboardProgress = function(force) {
+    window.mountPo5EnterpriseTools_();
+    if (!window.po5Session || !window.po5Session.user || !window.po5Run) return;
+    var yr = String(window.globalSchoolSettings.year || '2569');
+    var tm = String(window.globalSchoolSettings.term || '1');
+    var sub = document.getElementById('po5DashProgressSub');
+    if (sub) sub.textContent = 'ปีการศึกษา ' + yr + ' ภาคเรียนที่ ' + tm + ' • กำลังโหลด...';
+    var client = force ? window.po5RunFresh : window.po5Run;
+    client.withSuccessHandler(function(res) {
+      if (!res || res.status === 'error') return;
+      if (sub) sub.textContent = 'ปีการศึกษา ' + res.year + ' ภาคเรียนที่ ' + res.term + ' • นักเรียนกำลังเรียน ' + (res.totalStudents || 0) + ' คน';
+      var ob = document.getElementById('po5DashOverallBadge');
+      if (ob) ob.textContent = 'ความคืบหน้าภาพรวม ' + (res.schoolOverallPct || 0) + '%';
+      var alertEl = document.getElementById('po5DashAlertBanner');
+      if (alertEl) {
+        if (Array.isArray(res.alerts) && res.alerts.length) {
+          alertEl.classList.remove('hidden');
+          alertEl.innerHTML = '<strong><i class="fas fa-exclamation-triangle mr-1"></i>รายการที่ยังไม่ครบ:</strong> ' +
+            res.alerts.slice(0, 6).map(po5EscapeHtml_).join(' &nbsp;|&nbsp; ');
+        } else {
+          alertEl.classList.add('hidden');
+        }
+      }
+      var tbody = document.getElementById('po5DashProgressBody');
+      if (!tbody) return;
+      var list = res.progressList || [];
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลห้องเรียน</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(function(p) {
+        var note = p.missingSubjects && p.missingSubjects.length ? (' title="ขาด: ' + po5EscapeHtml_(p.missingSubjects.join(', ')) + '"') : '';
+        return '<tr class="border-b border-slate-100 hover:bg-slate-50">' +
+          '<td class="p-2 font-bold text-slate-800">' + po5EscapeHtml_(p.className) + (p.isEarly ? ' <span class="text-[10px] text-emerald-600">(ปฐมวัย)</span>' : '') + '</td>' +
+          '<td class="p-2 text-center font-semibold">' + p.studentCount + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.attPct) + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.whPct) + '</td>' +
+          '<td class="p-2 text-center"' + note + '>' + pctCellHtml_(p.scorePct) + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.charPct) + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.readPct) + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.actPct) + '</td>' +
+          '<td class="p-2 text-center">' + pctCellHtml_(p.overallPct) + '</td>' +
+        '</tr>';
+      }).join('');
+    }).withFailureHandler(function(err) {
+      if (sub) sub.textContent = 'โหลดความคืบหน้าไม่สำเร็จ: ' + (err && err.message || '');
+    }).getAcademicDashboardSummary(yr, tm);
+  };
+
+  window.openPo5PrePrintChecklistModal = function() {
+    var dlg = document.getElementById('po5PrePrintDialog');
+    var sel = document.getElementById('po5PrePrintClass');
+    if (!dlg || !sel) return;
+    var rooms = typeof window.getPrimaryClassRooms === 'function' ? window.getPrimaryClassRooms() : ['ป.6/1'];
+    sel.replaceChildren.apply(sel, rooms.map(function(r) { return new Option(r, r); }));
+    if (rooms.indexOf(window.currentClass) >= 0) sel.value = window.currentClass;
+    dlg.showModal();
+    runPo5PrePrintChecklist();
+  };
+
+  window.runPo5PrePrintChecklist = function() {
+    var cls = document.getElementById('po5PrePrintClass').value;
+    var yr = String(window.globalSchoolSettings.year || '2569');
+    var tm = String(window.globalSchoolSettings.term || '1');
+    var body = document.getElementById('po5PrePrintBody');
+    var badge = document.getElementById('po5PrePrintSummaryBadge');
+    var meta = document.getElementById('po5PrePrintMeta');
+    if (meta) meta.textContent = 'ชั้น ' + cls + ' • ปีการศึกษา ' + yr + ' ภาคเรียนที่ ' + tm;
+    if (body) body.innerHTML = '<div class="p-4 text-center text-slate-500"><i class="fas fa-spinner fa-spin mr-1"></i>กำลังตรวจเช็กข้อมูลทั้งห้อง...</div>';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      if (badge) {
+        badge.className = 'text-xs font-bold ' + (res.ready ? 'text-emerald-700' : (res.errorCount ? 'text-rose-700' : 'text-amber-700'));
+        badge.textContent = res.ready ? '✅ พร้อมพิมพ์เอกสารครบทุกจุด' : ('พบจุดต้องแก้ไข ' + res.errorCount + ' จุด • คำเตือน ' + res.warningCount + ' จุด');
+      }
+      body.innerHTML = (res.checks || []).map(function(c) {
+        var style = c.level === 'error' ? 'border-rose-200 bg-rose-50 text-rose-900'
+          : (c.level === 'warn' ? 'border-amber-200 bg-amber-50 text-amber-900'
+          : (c.level === 'info' ? 'border-blue-200 bg-blue-50 text-blue-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'));
+        var icon = c.level === 'error' ? '❌' : (c.level === 'warn' ? '⚠️' : (c.level === 'info' ? 'ℹ️' : '✅'));
+        return '<div class="rounded-lg border p-2.5 ' + style + '">' +
+          '<div class="font-bold">' + icon + ' [' + po5EscapeHtml_(c.category) + '] ' + po5EscapeHtml_(c.title) + '</div>' +
+          (c.detail ? '<div class="mt-0.5 opacity-90">' + po5EscapeHtml_(c.detail) + '</div>' : '') +
+        '</div>';
+      }).join('');
+    }).withFailureHandler(function(err) {
+      if (body) body.innerHTML = '<div class="p-3 rounded-lg bg-rose-50 text-rose-700 font-bold">ตรวจสอบไม่สำเร็จ: ' + po5EscapeHtml_(err.message) + '</div>';
+    }).getPrePrintChecklist(yr, tm, cls);
+  };
+
+  window.openPo5SetupWizard = function() {
+    var dlg = document.getElementById('po5SetupWizardDialog');
+    var form = document.getElementById('po5SetupWizardForm');
+    if (!dlg || !form) return;
+    var sc = window.globalSchoolSettings || {};
+    ['schoolName', 'schoolCode', 'area', 'subDistrict', 'district', 'province', 'director', 'academicHead', 'registrar'].forEach(function(k) {
+      if (form.elements[k] && sc[k]) form.elements[k].value = sc[k];
+    });
+    if (form.elements.activeYear) form.elements.activeYear.value = sc.year || '2569';
+    if (form.elements.activeTerm) form.elements.activeTerm.value = sc.term || '1';
+    document.getElementById('po5SetupWizardStatus').textContent = '';
+    form.onsubmit = function(ev) {
+      ev.preventDefault();
+      var btn = form.querySelector('button[type="submit"]');
+      var st = document.getElementById('po5SetupWizardStatus');
+      btn.disabled = true;
+      st.textContent = 'กำลังสร้างชีตและบันทึกตั้งค่าโรงเรียน...';
+      var payload = {};
+      Array.from(form.elements).forEach(function(el) {
+        if (!el.name) return;
+        payload[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim();
+      });
+      window.po5RunFresh.withSuccessHandler(function(res) {
+        btn.disabled = false;
+        st.textContent = '✅ ตั้งค่าโรงเรียนเริ่มต้นเรียบร้อยแล้ว!';
+        if (res && res.settings) updateSchoolProfile(res.settings);
+        if (res && res.academicPeriod) updateAcademicPeriod(res.academicPeriod);
+        setTimeout(function() {
+          dlg.close();
+          window.clearChromeBufferAndSync();
+        }, 700);
+      }).withFailureHandler(function(err) {
+        btn.disabled = false;
+        st.textContent = '❌ ไม่สำเร็จ: ' + err.message;
+      }).completeSetupWizard(payload);
+    };
+    dlg.showModal();
+  };
+
+  window.initPo5EnterpriseSettingsPanel_ = function() {
+    window.mountPo5EnterpriseTools_();
+    var yr = String(window.globalSchoolSettings.year || '2569');
+    var fromEl = document.getElementById('po5PromoFromYear');
+    var toEl = document.getElementById('po5PromoToYear');
+    var appEl = document.getElementById('po5PromoApproveDate');
+    var lockYr = document.getElementById('po5LockYear');
+    if (fromEl && !fromEl.value) fromEl.value = yr;
+    if (toEl && !toEl.value) toEl.value = String(Number(yr) + 1);
+    if (appEl && !appEl.value) appEl.value = '31 มีนาคม ' + (Number(yr) + 2);
+    if (lockYr && !lockYr.value) lockYr.value = yr;
+
+    var sc = window.globalSchoolSettings || {};
+    var lockNameEl = document.getElementById('po5LockCurrentSchoolName');
+    if (lockNameEl) lockNameEl.textContent = sc.schoolName || 'ยังไม่ได้ตั้งชื่อโรงเรียน';
+
+    if (window.po5Run && typeof window.po5Run.getTermLocks === 'function') {
+      window.po5Run.withSuccessHandler(renderPo5LockList_).getTermLocks();
+    }
+    if (window.po5Run && typeof window.po5Run.getLicenseStatus === 'function') {
+      window.po5Run.withSuccessHandler(renderPo5LicenseBadge_).getLicenseStatus();
+    }
+  };
+
+  function renderPo5LicenseBadge_(lic) {
+    var el = document.getElementById('po5LicenseBadge');
+    if (!el || !lic) return;
+    if (lic.active) {
+      el.className = 'rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+      el.textContent = '✅ ลงทะเบียนแล้ว (' + (lic.licenseMasked || 'Verified') + ')';
+    } else {
+      el.className = 'rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+      el.textContent = 'รอลงทะเบียน License';
+    }
+    var lockNameEl = document.getElementById('po5LockCurrentSchoolName');
+    if (lockNameEl && lic.schoolName) lockNameEl.textContent = lic.schoolName;
+  }
+
+  function renderPo5LockList_(locks) {
+    var box = document.getElementById('po5LockList');
+    if (!box) return;
+    var keys = Object.keys(locks || {}).filter(function(k) { return locks[k] && locks[k].locked; }).sort();
+    if (!keys.length) {
+      box.innerHTML = '<span class="text-slate-500">ยังไม่มีภาคเรียนที่ถูกล็อก</span>';
+      return;
+    }
+    box.innerHTML = keys.map(function(k) {
+      var info = locks[k];
+      var parts = k.split('|');
+      var lbl = 'ปี ' + parts[0] + (parts[1] === 'ALL' ? ' (ทั้งปี)' : ' เทอม ' + parts[1]);
+      return '<span class="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-200 text-amber-950 px-2.5 py-0.5 font-bold">🔒 ' + po5EscapeHtml_(lbl) + (info.note ? ' — ' + po5EscapeHtml_(info.note) : '') + '</span>';
+    }).join('');
+  }
+
+  window.togglePo5TermLock = function(locked) {
+    var yr = document.getElementById('po5LockYear').value;
+    var tm = document.getElementById('po5LockTerm').value;
+    var note = document.getElementById('po5LockNote').value;
+    var st = document.getElementById('po5LockStatus');
+    st.textContent = 'กำลังบันทึกสถานะล็อก...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      window.po5TermLocks = res.locks || {};
+      renderPo5LockList_(res.locks);
+      st.textContent = locked ? '🔒 ล็อกเรียบร้อยแล้ว' : '🔓 ปลดล็อกเรียบร้อยแล้ว';
+    }).withFailureHandler(function(err) {
+      st.textContent = '❌ ไม่สำเร็จ: ' + err.message;
+    }).setTermLock(yr, tm, locked, note);
+  };
+
+  window.loadPo5AuditLogs = function() {
+    var tbody = document.getElementById('po5AuditLogRows');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="4" class="p-3 text-center text-slate-400">กำลังโหลด...</td></tr>';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      var logs = (res && res.logs) || [];
+      if (!logs.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="p-3 text-center text-slate-400">ยังไม่มีประวัติการแก้ไข</td></tr>';
+        return;
+      }
+      tbody.innerHTML = logs.map(function(l) {
+        return '<tr class="border-t border-slate-100"><td class="p-2 whitespace-nowrap">' + po5EscapeHtml_(l.time) + '</td>' +
+          '<td class="p-2 font-semibold">' + po5EscapeHtml_(l.user) + '</td>' +
+          '<td class="p-2"><span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">' + po5EscapeHtml_(l.action) + '</span></td>' +
+          '<td class="p-2">' + po5EscapeHtml_(l.target) + (l.detail ? ' <span class="text-slate-500">(' + po5EscapeHtml_(l.detail) + ')</span>' : '') + '</td></tr>';
+      }).join('');
+    }).withFailureHandler(function(err) {
+      tbody.innerHTML = '<tr><td colspan="4" class="p-3 text-center text-rose-600">' + po5EscapeHtml_(err.message) + '</td></tr>';
+    }).getPo5AuditLogs(80, '');
+  };
+
+  window.previewPo5Promotion = function() {
+    var fromY = document.getElementById('po5PromoFromYear').value;
+    var toY = document.getElementById('po5PromoToYear').value;
+    var st = document.getElementById('po5PromoStatus');
+    var wrap = document.getElementById('po5PromoPreviewWrap');
+    st.textContent = 'กำลังโหลดรายชื่อนักเรียนเพื่อพรีวิวการเลื่อนชั้น...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      po5PromoPreviewCache_ = res;
+      st.textContent = (res.alreadyArchived ? '⚠️ ปี ' + res.fromYear + ' เคยเก็บถาวรไว้แล้ว (จะอัปเดตภาพล่าสุดทับ) • ' : '') + 'ตรวจสอบรายชื่อด้านล่าง สามารถปรับเลื่อนชั้น/ซ้ำชั้น/จบการศึกษาเป็นรายคนได้';
+      wrap.classList.remove('hidden');
+      document.getElementById('po5PromoSummaryBar').innerHTML =
+        '<span class="rounded bg-slate-100 border px-2 py-1">ทั้งหมด ' + res.summary.total + ' คน</span>' +
+        '<span class="rounded bg-emerald-100 text-emerald-800 px-2 py-1">เลื่อนชั้น ' + res.summary.promote + '</span>' +
+        '<span class="rounded bg-indigo-100 text-indigo-800 px-2 py-1">จบ ป.6 ' + res.summary.graduate + '</span>' +
+        '<span class="rounded bg-slate-200 text-slate-700 px-2 py-1">ย้ายออก ' + res.summary.moved + '</span>';
+      var roomsOpts = (res.availableRooms || []).map(function(r) { return '<option value="' + po5EscapeHtml_(r) + '">' + po5EscapeHtml_(r) + '</option>'; }).join('');
+      document.getElementById('po5PromoRows').innerHTML = (res.students || []).map(function(s, idx) {
+        return '<tr class="border-t border-slate-100" data-sid="' + po5EscapeHtml_(s.studentId) + '">' +
+          '<td class="p-1.5 font-mono">' + po5EscapeHtml_(s.studentId) + '</td>' +
+          '<td class="p-1.5 font-semibold">' + po5EscapeHtml_(s.fullName) + '</td>' +
+          '<td class="p-1.5">' + po5EscapeHtml_(s.currentClass) + '</td>' +
+          '<td class="p-1.5"><select class="po5-promo-act rounded border px-1.5 py-1 text-xs" data-idx="' + idx + '">' +
+            '<option value="PROMOTE"' + (s.defaultAction === 'PROMOTE' ? ' selected' : '') + '>เลื่อนชั้น</option>' +
+            '<option value="REPEAT"' + (s.defaultAction === 'REPEAT' || s.defaultAction === 'KEEP' ? ' selected' : '') + '>ซ้ำชั้นเดิม</option>' +
+            '<option value="GRADUATE"' + (s.defaultAction === 'GRADUATE' ? ' selected' : '') + '>จบการศึกษา</option>' +
+            '<option value="ARCHIVE_MOVED"' + (s.defaultAction === 'ARCHIVE_MOVED' ? ' selected' : '') + '>ย้ายออก</option>' +
+          '</select></td>' +
+          '<td class="p-1.5"><select class="po5-promo-target rounded border px-1.5 py-1 text-xs">' + roomsOpts + '</select></td>' +
+        '</tr>';
+      }).join('');
+      document.querySelectorAll('#po5PromoRows tr').forEach(function(tr, idx) {
+        var s = res.students[idx];
+        var tSel = tr.querySelector('.po5-promo-target');
+        var aSel = tr.querySelector('.po5-promo-act');
+        if (s.targetClass && Array.from(tSel.options).some(function(o) { return o.value === s.targetClass; })) tSel.value = s.targetClass;
+        else if (Array.from(tSel.options).some(function(o) { return o.value === s.currentClass; })) tSel.value = s.currentClass;
+        function syncDis() { tSel.disabled = aSel.value !== 'PROMOTE'; }
+        aSel.onchange = syncDis;
+        syncDis();
+      });
+    }).withFailureHandler(function(err) {
+      st.textContent = '❌ โหลดพรีวิวไม่สำเร็จ: ' + err.message;
+    }).previewAcademicYearPromotion(fromY, toY);
+  };
+
+  window.executePo5Promotion = function() {
+    if (!po5PromoPreviewCache_) return;
+    var fromY = po5PromoPreviewCache_.fromYear;
+    var toY = po5PromoPreviewCache_.toYear;
+    if (!confirm('ยืนยันปิดปีการศึกษา ' + fromY + ' และเลื่อนชั้นนักเรียนขึ้นปีการศึกษา ' + toY + ' ใช่หรือไม่?\nระบบจะเก็บภาพปีเก่า + บันทึก ปพ.8 สะสมทุกคน และอัปเดต DMC อัตโนมัติ')) return;
+    var decisions = [];
+    document.querySelectorAll('#po5PromoRows tr').forEach(function(tr) {
+      decisions.push({
+        studentId: tr.getAttribute('data-sid'),
+        action: tr.querySelector('.po5-promo-act').value,
+        targetClass: tr.querySelector('.po5-promo-target').value
+      });
+    });
+    var btn = document.getElementById('po5BtnExecPromo');
+    var st = document.getElementById('po5PromoStatus');
+    btn.disabled = true;
+    st.textContent = 'กำลังสำรองไฟล์ เก็บภาพปีเก่า บันทึก ปพ.8 สะสม และเลื่อนชั้นนักเรียน... (อาจใช้เวลา 15–45 วินาที)';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      btn.disabled = false;
+      st.textContent = '✅ สำเร็จ! ขึ้นปีการศึกษา ' + res.toYear + ' (เลื่อนชั้น ' + res.promotedCount + ', ซ้ำชั้น ' + res.repeatedCount + ', จบ ' + res.graduatedCount + ', ปพ.8 สะสม ' + res.po8SnapCount + ' คน)';
+      document.getElementById('po5PromoPreviewWrap').classList.add('hidden');
+      window.clearChromeBufferAndSync();
+    }).withFailureHandler(function(err) {
+      btn.disabled = false;
+      st.textContent = '❌ เลื่อนชั้นไม่สำเร็จ: ' + err.message;
+    }).executeAcademicYearPromotion({
+      fromYear: fromY,
+      toYear: toY,
+      approveDate: document.getElementById('po5PromoApproveDate').value,
+      autoBackup: document.getElementById('po5PromoAutoBackup').checked,
+      lockPreviousYear: document.getElementById('po5PromoLockOld').checked,
+      decisions: decisions
+    });
+  };
+
+  window.activatePo5License = function() {
+    var code = document.getElementById('po5LicSchoolCode').value.trim();
+    var name = document.getElementById('po5LicSchoolName').value.trim();
+    var key = document.getElementById('po5LicKey').value.trim();
+    var st = document.getElementById('po5LicStatus');
+    st.textContent = 'กำลังตรวจสอบ License Key...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      renderPo5LicenseBadge_(res.license);
+      if (res.settings) {
+        updateSchoolProfile(res.settings);
+        var pName = document.getElementById('profileSchoolName');
+        if (pName) pName.value = res.settings.schoolName || '';
+      }
+      st.textContent = '✅ เปลี่ยนชื่อโรงเรียนและลงทะเบียน License Key เรียบร้อยแล้ว';
+      setTimeout(function() {
+        var dlg = document.getElementById('po5UnlockLicenseDialog');
+        if (dlg && dlg.open) dlg.close();
+      }, 900);
+    }).withFailureHandler(function(err) {
+      st.textContent = '❌ ' + err.message;
+    }).activateSchoolLicense(code, name, key);
+  };
+
+  window.runPo5OneClickBackup = function() {
+    var btn = document.getElementById('po5BtnBackupNow');
+    var st = document.getElementById('po5BackupStatus');
+    btn.disabled = true;
+    st.textContent = 'กำลังสร้างไฟล์สำรองใน Google Drive ของคุณ...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      btn.disabled = false;
+      st.innerHTML = '✅ สำรองข้อมูลแล้วในโฟลเดอร์ <strong>' + po5EscapeHtml_(res.folderName) + '</strong>: <a href="' + po5EscapeHtml_(res.fileUrl) + '" target="_blank" rel="noopener" class="underline text-indigo-700">' + po5EscapeHtml_(res.fileName) + '</a>';
+    }).withFailureHandler(function(err) {
+      btn.disabled = false;
+      st.textContent = '❌ สำรองไม่สำเร็จ: ' + err.message;
+    }).createSpreadsheetBackup('สำรองด้วยตนเอง');
+  };
+
+  window.runPo5SchemaUpgrade = function() {
+    var st = document.getElementById('po5BackupStatus');
+    st.textContent = 'กำลังตรวจและสร้างชีตอัตโนมัติ...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      st.textContent = '✅ โครงสร้างชีตพร้อมใช้งาน (Schema v' + res.schemaVersion + ') • สร้างเพิ่ม ' + (res.created.length ? res.created.join(', ') : '0 ชีต (ครบทุกชีตแล้ว)');
+    }).withFailureHandler(function(err) {
+      st.textContent = '❌ ' + err.message;
+    }).ensureAllPo5Sheets();
+  };
+
+  window.savePo5ManifestUrl = function() {
+    var url = document.getElementById('po5UpdateManifestUrl').value.trim();
+    var out = document.getElementById('po5UpdateResult');
+    out.textContent = 'กำลังบันทึก URL...';
+    window.po5RunFresh.withSuccessHandler(function() {
+      out.textContent = '✅ บันทึก URL ประกาศอัปเดตแล้ว กด "เช็กอัปเดตตอนนี้" ได้เลย';
+    }).withFailureHandler(function(err) {
+      out.textContent = '❌ ' + err.message;
+    }).saveUpdateManifestUrl(url);
+  };
+
+  window.checkPo5SystemUpdate = function() {
+    var url = document.getElementById('po5UpdateManifestUrl').value.trim();
+    var out = document.getElementById('po5UpdateResult');
+    out.textContent = '⏳ กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      if (res.manifestUrl) document.getElementById('po5UpdateManifestUrl').value = res.manifestUrl;
+      var html = '<div class="rounded-xl border p-3 ' + (res.hasUpdate ? 'border-indigo-200 bg-indigo-50/70' : 'border-emerald-200 bg-emerald-50/60') + ' space-y-2">';
+      html += '<div class="font-extrabold ' + (res.hasUpdate ? 'text-indigo-800' : 'text-emerald-800') + '">' + (res.hasUpdate ? '🆕 ' : '✅ ') + po5EscapeHtml_(res.message) +
+        (res.releaseDate ? ' <span class="font-normal text-slate-500">(' + po5EscapeHtml_(res.releaseDate) + ')</span>' : '') + '</div>';
+      if (res.title) html += '<div class="font-bold text-slate-800">' + po5EscapeHtml_(res.title) + '</div>';
+      if (res.changelog && res.changelog.length) {
+        html += '<ul class="list-disc pl-5 text-slate-700 space-y-0.5">' + res.changelog.map(function(c) { return '<li>' + po5EscapeHtml_(c) + '</li>'; }).join('') + '</ul>';
+      }
+      if (res.notes) html += '<div class="text-[11px] text-slate-600">' + po5EscapeHtml_(res.notes) + '</div>';
+      html += '<div class="flex flex-wrap gap-2 pt-1">';
+      if (res.supportsOneClick) {
+        html += '<button type="button" id="po5BtnApplyOneClickUpdate" onclick="applyPo5OneClickUpdate()" class="rounded-xl ' +
+          (res.hasUpdate ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'border border-emerald-600 bg-white hover:bg-emerald-50 text-emerald-800') +
+          ' px-3.5 py-2 text-xs font-extrabold shadow-2xs">' +
+          (res.hasUpdate ? '⚡ อัปเดต 1 คลิกเป็น v' + po5EscapeHtml_(res.latestVersion || '') + ' ทันที' : '🔄 ซิงค์ไฟล์ล่าสุดจาก GitHub (1 คลิก)') + '</button>';
+      }
+      if (res.hasUpdate && res.templateCopyUrl) {
+        html += '<a href="' + po5EscapeHtml_(res.templateCopyUrl) + '" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl bg-indigo-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-800">เปิดลิงก์ทำสำเนาเวอร์ชันใหม่</a>';
+      }
+      if (res.remoteMeta && res.remoteMeta.version) {
+        html += '<button type="button" onclick="rollbackPo5SystemUpdate()" class="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">↩️ คืนค่าไฟล์เดิม (' + po5EscapeHtml_('v' + (res.baseVersion || '')) + ')</button>';
+      }
+      html += '</div>';
+      html += '<div class="text-[10px] text-slate-400">' + po5EscapeHtml_(res.privacyNotice || '') + '</div></div>';
+      out.innerHTML = html;
+    }).withFailureHandler(function(err) {
+      out.textContent = '❌ ' + err.message;
+    }).checkSystemUpdate(url);
+  };
+
+  window.applyPo5OneClickUpdate = function() {
+    if (!confirm('ยืนยันดาวน์โหลดอัปเดตล่าสุดจาก GitHub และอัปเกรดโครงสร้างชีตอัตโนมัติ (1 คลิก) ใช่หรือไม่?\nข้อมูลนักเรียนและคะแนนทั้งหมดใน Google Sheets จะไม่ถูกลบ')) return;
+    var url = document.getElementById('po5UpdateManifestUrl').value.trim();
+    var out = document.getElementById('po5UpdateResult');
+    var btn = document.getElementById('po5BtnApplyOneClickUpdate');
+    if (btn) btn.disabled = true;
+    out.innerHTML = '<div class="rounded-xl border border-indigo-200 bg-indigo-50 p-3 font-bold text-indigo-800">⏳ กำลังดาวน์โหลดไฟล์อัปเดตจาก GitHub และตรวจสอบโครงสร้างชีต...</div>';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      try { if (window.po5ChromeCache && window.po5ChromeCache.clearAll) window.po5ChromeCache.clearAll(); } catch (e) {}
+      var launchUrl = res.webAppUrl || window.location.href;
+      out.innerHTML = '<div class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2.5">' +
+        '<div class="font-extrabold text-emerald-900">✅ ' + po5EscapeHtml_(res.message || 'อัปเดตสำเร็จแล้ว') + '</div>' +
+        (res.updatedFiles && res.updatedFiles.length ? '<div class="text-[11px] text-emerald-800">ไฟล์ที่อัปเดต: ' + po5EscapeHtml_(res.updatedFiles.join(', ')) + '</div>' : '') +
+        '<div class="flex flex-wrap gap-2 pt-1">' +
+          '<a href="' + po5EscapeHtml_(launchUrl) + '" target="_top" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-xs">🚀 เปิดใช้งานเวอร์ชันใหม่ทันที (v' + po5EscapeHtml_(res.installedVersion || '') + ')</a>' +
+          '<button type="button" onclick="rollbackPo5SystemUpdate()" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">↩️ คืนค่าไฟล์เดิม</button>' +
+        '</div>' +
+      '</div>';
+    }).withFailureHandler(function(err) {
+      if (btn) btn.disabled = false;
+      out.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-3 font-bold text-rose-800">❌ อัปเดตไม่สำเร็จ: ' + po5EscapeHtml_(err.message) + '</div>';
+    }).applyPo5SystemUpdate(url);
+  };
+
+  window.rollbackPo5SystemUpdate = function() {
+    if (!confirm('ยืนยันคืนค่ากลับไปใช้ไฟล์หน้าเว็บต้นฉบับใน Apps Script ใช่หรือไม่?')) return;
+    var out = document.getElementById('po5UpdateResult');
+    out.textContent = '⏳ กำลังคืนค่าไฟล์ต้นฉบับ...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      try { if (window.po5ChromeCache && window.po5ChromeCache.clearAll) window.po5ChromeCache.clearAll(); } catch (e) {}
+      var launchUrl = res.webAppUrl || window.location.href;
+      out.innerHTML = '<div class="rounded-xl border border-slate-300 bg-slate-50 p-3 space-y-2">' +
+        '<div class="font-bold text-slate-800">✅ ' + po5EscapeHtml_(res.message || 'คืนค่าเรียบร้อย') + '</div>' +
+        '<a href="' + po5EscapeHtml_(launchUrl) + '" target="_top" class="inline-flex items-center rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white">🔄 รีโหลดหน้าเว็บ</a>' +
+      '</div>';
+    }).withFailureHandler(function(err) {
+      out.textContent = '❌ คืนค่าไม่สำเร็จ: ' + err.message;
+    }).rollbackRemoteSystemUpdate();
+  };
+
+  window.previewPo5Migration = function() {
+    var src = document.getElementById('po5MigrateSourceUrl').value.trim();
+    var out = document.getElementById('po5MigrateResult');
+    var execBtn = document.getElementById('po5BtnExecMigrate');
+    po5MigrateVerifiedId_ = '';
+    execBtn.disabled = true;
+    out.textContent = 'กำลังอ่านรายการชีตจากไฟล์ต้นทาง...';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      po5MigrateVerifiedId_ = res.sourceId;
+      execBtn.disabled = !res.totalSheets;
+      out.innerHTML = '<div class="font-bold text-emerald-700">✅ พบไฟล์: ' + po5EscapeHtml_(res.sourceName) + ' (' + res.totalSheets + ' ชีต, ' + res.totalRows + ' แถว)</div>' +
+        '<div class="mt-1 text-[11px] text-slate-600">' + res.sheets.map(function(s) { return po5EscapeHtml_(s.name) + ' (' + s.rows + ')'; }).join(', ') + '</div>';
+    }).withFailureHandler(function(err) {
+      out.textContent = '❌ ' + err.message;
+    }).previewMigrationFromSpreadsheet(src);
+  };
+
+  window.executePo5Migration = function() {
+    if (!po5MigrateVerifiedId_) return;
+    if (!confirm('ยืนยันนำเข้าข้อมูลทั้งหมดจากไฟล์เดิมมาทับในไฟล์เวอร์ชันใหม่นี้ใช่หรือไม่?\n(ระบบจะสร้างสำรองไฟล์ปัจจุบันเก็บไว้ใน Drive อัตโนมัติก่อนนำเข้า)')) return;
+    var out = document.getElementById('po5MigrateResult');
+    var execBtn = document.getElementById('po5BtnExecMigrate');
+    execBtn.disabled = true;
+    out.textContent = 'กำลังนำเข้าข้อมูลทุกชีตและอัปเกรดโครงสร้างอัตโนมัติ... (กรุณารอสักครู่)';
+    window.po5RunFresh.withSuccessHandler(function(res) {
+      out.innerHTML = '<div class="font-bold text-emerald-700">✅ นำเข้าข้อมูลสำเร็จ ' + res.migratedCount + ' ชีต จาก ' + po5EscapeHtml_(res.sourceName) + ' — กำลังรีโหลดระบบ...</div>';
+      setTimeout(function() { window.clearChromeBufferAndSync(); }, 1000);
+    }).withFailureHandler(function(err) {
+      execBtn.disabled = false;
+      out.textContent = '❌ นำเข้าไม่สำเร็จ: ' + err.message;
+    }).executeMigrationFromSpreadsheet(po5MigrateVerifiedId_, { autoBackup: true });
+  };
+</script>
