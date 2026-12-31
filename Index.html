@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบจัดการ ปพ.5 <?= initialSchoolName ?></title>
 
-  <!-- Google Fonts: Sarabun -->
+  <!-- Google Fonts: Noto Sans Thai (UI คมชัด) + Sarabun (Fallback เอกสารราชการ) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700;800&family=Sarabun:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 
   <!-- Font Awesome 6 -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -653,9 +653,75 @@
   </script>
 
   <style>
-    * {
-      font-family: 'Sarabun', sans-serif;
+    @font-face {
+      font-family: 'THSarabunNewWeb';
+      src: url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew.woff2') format('woff2'),
+           url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew.woff') format('woff');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'THSarabunNewWeb';
+      src: url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew-Bold.woff2') format('woff2'),
+           url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew-Bold.woff') format('woff');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root {
+      --po5-ui-font: 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --po5-doc-font: 'TH SarabunPSK', 'TH Sarabun New', 'THSarabunNewWeb', 'Sarabun', serif;
+    }
+    :root[data-doc-font="THSarabunIT9"] {
+      --po5-doc-font: 'TH SarabunIT๙', 'TH SarabunPSK', 'TH Sarabun New', 'THSarabunNewWeb', 'Sarabun', serif;
+    }
+    :root[data-doc-font="THSarabunPSK"] {
+      --po5-doc-font: 'TH SarabunPSK', 'TH Sarabun New', 'THSarabunNewWeb', 'Sarabun', serif;
+    }
+    *, *::before, *::after {
       box-sizing: border-box;
+    }
+    html, body {
+      font-family: var(--po5-ui-font);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+    .po5-font-choice {
+      border: 2px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #ffffff;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .po5-font-choice:hover {
+      border-color: #93c5fd;
+      background: #f8fafc;
+    }
+    .po5-font-choice.selected {
+      border-color: #2563eb;
+      background: #eff6ff;
+      box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.25);
+    }
+    .po5-sb-font-btn {
+      background: #ffffff;
+      color: #475569;
+      border-color: #e2e8f0;
+    }
+    .po5-sb-font-btn:hover {
+      background: #f8fafc;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+    .po5-sb-font-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+      box-shadow: 0 2px 6px -1px rgba(37, 99, 235, 0.35);
     }
     body {
       background-color: #f8fafc;
@@ -963,6 +1029,24 @@
 
     <!-- ส่วนท้าย Sidebar -->
     <div class="p-3 border-t border-slate-200 bg-slate-50 space-y-2">
+      <!-- สลับฟอนต์เอกสารราชการด่วน (สารบรรณ PSK / สารบรรณ ๙) -->
+      <div class="bg-white border border-slate-200 rounded-xl p-2 space-y-1.5 shadow-2xs" title="เลือกฟอนต์สำหรับเอกสารพิมพ์ ปพ.5–ปพ.8, ตารางสอน และรายงานทั้งหมด">
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-[10.5px] font-bold text-slate-600">🅰️ ฟอนต์เอกสาร</span>
+          <span id="po5SidebarFontHint" class="text-[10px] font-bold text-blue-700">เลขอารบิก</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1">
+          <button type="button" id="po5SidebarFontPSK" onclick="setPo5DocFontMode('THSarabunPSK')"
+                  class="po5-sb-font-btn active py-1 px-1.5 rounded-lg text-[10.5px] font-bold border transition">
+            สารบรรณ PSK
+          </button>
+          <button type="button" id="po5SidebarFontIT9" onclick="setPo5DocFontMode('THSarabunIT9')"
+                  class="po5-sb-font-btn py-1 px-1.5 rounded-lg text-[10.5px] font-bold border transition">
+            สารบรรณ ๙
+          </button>
+        </div>
+      </div>
+
       <button type="button" data-admin-only onclick="switchMenu('settings', this)"
               class="w-full py-1.5 px-3 rounded-xl text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 flex items-center justify-center gap-1.5 transition">
         <i class="fas fa-cog"></i> ตั้งค่าโรงเรียน
@@ -1615,6 +1699,30 @@
               </form>
               <p id="deputyDirectorStatus" class="mt-1.5 text-xs font-semibold text-slate-700" role="status"></p>
             </div>
+
+            <!-- การ์ดเลือกฟอนต์เอกสารราชการ (เหมือนระบบพัสดุ: TH SarabunIT๙ / TH SarabunPSK) -->
+            <div class="border-t border-slate-100 pt-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">🅰️ ฟอนต์ในเอกสารราชการ</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">ใช้กับ ปพ.5, ปพ.6, ปพ.7, ปพ.8, ปฐมวัย, ตารางสอน และรายงานพิมพ์ทุกหน้า</p>
+                </div>
+                <span id="po5SettingsFontBadge" class="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">TH SarabunPSK</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button type="button" id="po5FontChoiceIT9" onclick="setPo5DocFontMode('THSarabunIT9')" class="po5-font-choice text-left">
+                  <div class="text-xs font-bold text-blue-700">TH SarabunIT๙ (สารบรรณ ๙)</div>
+                  <div class="my-1.5 text-[22px] font-bold leading-snug text-slate-900" style="font-family:'TH SarabunIT๙','TH SarabunPSK','TH Sarabun New','THSarabunNewWeb','Sarabun',serif;">ที่ ศธ ๐๔๑๒๓/๒๕๖๙</div>
+                  <div class="text-[11px] text-slate-500">ตัวเลขไทย (๐–๙) • มาตรฐานงานสารบรรณ</div>
+                </button>
+                <button type="button" id="po5FontChoicePSK" onclick="setPo5DocFontMode('THSarabunPSK')" class="po5-font-choice selected text-left">
+                  <div class="text-xs font-bold text-slate-700">TH SarabunPSK (สารบรรณ PSK)</div>
+                  <div class="my-1.5 text-[22px] font-bold leading-snug text-slate-900" style="font-family:'TH SarabunPSK','TH Sarabun New','THSarabunNewWeb','Sarabun',serif;">ที่ ศธ 04123/2569</div>
+                  <div class="text-[11px] text-slate-500">ตัวเลขอารบิก (0–9) • มาตรฐานตารางและเกรด</div>
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500">💡 หน้าจอระบบใช้ฟอนต์ <strong>Noto Sans Thai</strong> คมชัดสม่ำเสมอทุกขนาด (แบบเดียวกับโปรแกรมพัสดุ) ส่วนเอกสารพิมพ์ทุกหน้าจะสลับเป็นฟอนต์สารบรรณที่เลือกด้านบนทันที</p>
+            </div>
           </div>
 
           <!-- คอลัมน์ขวา: ปีการศึกษา + วันเรียน + ห้องเรียน -->
@@ -1698,6 +1806,45 @@
     </div>
     <?!= includeOptional_('po5_admin_tools'); ?>
 
+    <!-- ล็อกฟอนต์ UI (Noto Sans Thai) + ฟอนต์เอกสารราชการ (TH SarabunPSK / TH SarabunIT๙) ไว้ท้ายสุดกันโมดูลย่อยเขียนทับ -->
+    <style id="po5GlobalFontSystemCss">
+      html, body {
+        font-family: var(--po5-ui-font) !important;
+      }
+      #appSidebar, #po5LoginPanel, #page-dashboard, #page-students, #page-subjects,
+      #page-attendance, #page-scores, #page-characteristics, #page-reading,
+      #page-activities, #page-weight_height, #page-settings, #page-schedule,
+      #page-early-development, dialog {
+        font-family: var(--po5-ui-font);
+      }
+      .fa, .fas, .fa-solid { font-family: "Font Awesome 6 Free" !important; }
+      .far, .fa-regular { font-family: "Font Awesome 6 Free" !important; }
+      .fab, .fa-brands { font-family: "Font Awesome 6 Brands" !important; }
+
+      /* บังคับใช้ฟอนต์สารบรรณที่เลือกกับชีตเอกสาร A4 ทุกฉบับอย่างสม่ำเสมอ */
+      .po5-a4-sheet, .po5-a4-sheet *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      .po6-sheet-a4, .po6-sheet-a4 *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #print4PaperContainer, #print4PaperContainer *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #print5PreviewContainer .po8-sheet, #print5PreviewContainer .po8-sheet *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #print5PreviewContainer .po8-a4-sheet, #print5PreviewContainer .po8-a4-sheet *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      .po8-page, .po8-page *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      .po7-sheet, .po7-sheet *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #page-early-reports article, #page-early-reports article *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #page-early-booklet article, #page-early-booklet article *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      #schGridContainer .sch-print-heading, #schGridContainer .sch-print-heading *,
+      #schGridContainer .sch-grid, #schGridContainer .sch-grid *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]):not(button),
+      .doc-sheet, .doc-sheet *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]),
+      .a4-page, .a4-page *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]) {
+        font-family: var(--po5-doc-font) !important;
+      }
+
+      @media print {
+        html, body, body *:not(.fa):not(.fas):not(.far):not(.fab):not([class*="fa-"]) {
+          font-family: var(--po5-doc-font) !important;
+        }
+      }
+    </style>
+
     <footer id="appDeveloperCredit" class="no-print" style="flex-shrink:0;padding:6px 12px;border-top:1px solid #e2e8f0;background:#fff;text-align:center;color:#64748b;font-size:11px;line-height:1.5;">
       <small style="font-size:inherit;">พัฒนาโดย เพจ <span style="font-weight:500;color:#475569;">วิชาเกิน โซลูชัน -Wichakern Smart School Solution</span> • v<?= appVersion ?></small>
     </footer>
@@ -1718,6 +1865,197 @@
       homeroomTeacher: ''
     };
     window.currentClass = 'ป.6/1';
+
+    // =========================================================================
+    // ระบบจัดการฟอนต์เอกสารราชการ (TH SarabunPSK / TH SarabunIT๙ เหมือนระบบพัสดุ)
+    // =========================================================================
+    (function initPo5FontManager_() {
+      var STORAGE_KEY = 'po5DocFontMode';
+      var FONT_CSS_PSK = "'TH SarabunPSK', 'TH Sarabun New', 'THSarabunNewWeb', 'Sarabun', serif";
+      var FONT_CSS_IT9 = "'TH SarabunIT๙', 'TH SarabunPSK', 'TH Sarabun New', 'THSarabunNewWeb', 'Sarabun', serif";
+      var THAI_DIGITS = ['๐', '๑', '๒', '๓', '๔', '๕', '๖', '๗', '๘', '๙'];
+      var ARABIC_MAP = { '๐': '0', '๑': '1', '๒': '2', '๓': '3', '๔': '4', '๕': '5', '๖': '6', '๗': '7', '๘': '8', '๙': '9' };
+      var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, INPUT: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1, SVG: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
+      var origTextMap = typeof WeakMap === 'function' ? new WeakMap() : null;
+      var currentMode = 'THSarabunPSK';
+
+      try {
+        var saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === 'THSarabunIT9' || saved === 'THSarabunPSK') currentMode = saved;
+      } catch (e) {}
+
+      function toThaiDigits_(s) {
+        return String(s == null ? '' : s).replace(/[0-9]/g, function(d) { return THAI_DIGITS[Number(d)]; });
+      }
+      function toArabicDigits_(s) {
+        return String(s == null ? '' : s).replace(/[๐-๙]/g, function(d) { return ARABIC_MAP[d] || d; });
+      }
+
+      function convertNodeDigits_(root, toThai, rememberOrig) {
+        if (!root) return;
+        var doc = root.ownerDocument || document;
+        if (!doc || typeof doc.createTreeWalker !== 'function') return;
+        var walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+        var node;
+        while ((node = walker.nextNode())) {
+          var parent = node.parentElement;
+          if (!parent) continue;
+          if (SKIP_TAGS[parent.tagName]) continue;
+          if (parent.closest && parent.closest('.no-print, [data-keep-arabic], button, select, input, textarea')) continue;
+          var raw = node.nodeValue;
+          if (!raw || !/[0-9๐-๙]/.test(raw)) continue;
+          var base = raw;
+          if (rememberOrig && origTextMap) {
+            if (!origTextMap.has(node)) origTextMap.set(node, raw);
+            base = origTextMap.get(node);
+          }
+          var next = toThai ? toThaiDigits_(base) : toArabicDigits_(base);
+          if (next !== raw) node.nodeValue = next;
+        }
+      }
+
+      function syncPrintCheckboxes_(isIT9, triggerVisible) {
+        [
+          { cbId: 'print3UseThaiNum', pageId: 'page-print3' },
+          { cbId: 'print4UseThaiNum', pageId: 'page-print4' },
+          { cbId: 'print5UseThaiNum', pageId: 'page-print5' }
+        ].forEach(function(item) {
+          var cb = document.getElementById(item.cbId);
+          if (!cb) return;
+          var changed = cb.checked !== isIT9;
+          cb.checked = isIT9;
+          if (triggerVisible && changed) {
+            var pageEl = document.getElementById(item.pageId);
+            if (pageEl && !pageEl.classList.contains('hidden')) {
+              try { cb.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+            }
+          }
+        });
+      }
+
+      function applyLivePreviewDigits_(isIT9) {
+        var selectors = [
+          '.po5-a4-sheet',
+          '#schGridContainer .sch-print-heading',
+          '#schGridContainer .sch-grid',
+          '#page-early-reports article',
+          '#page-early-booklet article'
+        ];
+        try {
+          document.querySelectorAll(selectors.join(',')).forEach(function(el) {
+            convertNodeDigits_(el, isIT9, true);
+          });
+        } catch (e) {}
+      }
+
+      function syncUI_(mode, triggerVisible) {
+        var isIT9 = mode === 'THSarabunIT9';
+        var fontCss = isIT9 ? FONT_CSS_IT9 : FONT_CSS_PSK;
+        document.documentElement.dataset.docFont = mode;
+        document.documentElement.style.setProperty('--po5-doc-font', fontCss);
+
+        var sbPsk = document.getElementById('po5SidebarFontPSK');
+        var sbIt9 = document.getElementById('po5SidebarFontIT9');
+        var sbHint = document.getElementById('po5SidebarFontHint');
+        if (sbPsk) sbPsk.classList.toggle('active', !isIT9);
+        if (sbIt9) sbIt9.classList.toggle('active', isIT9);
+        if (sbHint) sbHint.textContent = isIT9 ? 'เลขไทย ๐–๙' : 'เลขอารบิก';
+
+        var chPsk = document.getElementById('po5FontChoicePSK');
+        var chIt9 = document.getElementById('po5FontChoiceIT9');
+        var badge = document.getElementById('po5SettingsFontBadge');
+        if (chPsk) chPsk.classList.toggle('selected', !isIT9);
+        if (chIt9) chIt9.classList.toggle('selected', isIT9);
+        if (badge) badge.textContent = isIT9 ? 'TH SarabunIT๙ (สารบรรณ ๙)' : 'TH SarabunPSK (สารบรรณ PSK)';
+
+        syncPrintCheckboxes_(isIT9, triggerVisible);
+        if (triggerVisible) applyLivePreviewDigits_(isIT9);
+      }
+
+      function applyToPopupDocument_(popupDoc) {
+        if (!popupDoc || popupDoc.__po5FontInjected) return;
+        popupDoc.__po5FontInjected = true;
+        var isIT9 = currentMode === 'THSarabunIT9';
+        var fontCss = isIT9 ? FONT_CSS_IT9 : FONT_CSS_PSK;
+        try {
+          var head = popupDoc.head || popupDoc.getElementsByTagName('head')[0] || popupDoc.documentElement;
+          if (head && !popupDoc.getElementById('po5-doc-font-override')) {
+            var style = popupDoc.createElement('style');
+            style.id = 'po5-doc-font-override';
+            style.textContent =
+              "@font-face{font-family:'THSarabunNewWeb';src:url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew.woff2') format('woff2'),url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew.woff') format('woff');font-weight:400;font-style:normal;font-display:swap;}" +
+              "@font-face{font-family:'THSarabunNewWeb';src:url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew-Bold.woff2') format('woff2'),url('https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/THSarabunNew/THSarabunNew-Bold.woff') format('woff');font-weight:700;font-style:normal;font-display:swap;}" +
+              "html,body,body *:not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands):not([class*='fa-']){font-family:" + fontCss + " !important;}";
+            head.appendChild(style);
+          }
+          if (popupDoc.body) convertNodeDigits_(popupDoc.body, isIT9, false);
+        } catch (e) {}
+      }
+
+      if (!window.__po5PrintFontHooked && typeof window.open === 'function') {
+        window.__po5PrintFontHooked = true;
+        var nativeOpen = window.open.bind(window);
+        window.open = function(url, target, features) {
+          var win = nativeOpen(url, target, features);
+          var cleanUrl = String(url || '').trim();
+          if (win && (!cleanUrl || cleanUrl === 'about:blank')) {
+            try {
+              var doc = win.document;
+              if (doc && typeof doc.close === 'function') {
+                var nativeClose = doc.close.bind(doc);
+                doc.close = function() {
+                  var ret = nativeClose();
+                  applyToPopupDocument_(doc);
+                  return ret;
+                };
+              }
+              if (typeof win.print === 'function') {
+                var nativePrint = win.print.bind(win);
+                win.print = function() {
+                  applyToPopupDocument_(win.document);
+                  return nativePrint();
+                };
+              }
+            } catch (e) {}
+          }
+          return win;
+        };
+      }
+
+      window.addEventListener('beforeprint', function() {
+        applyLivePreviewDigits_(currentMode === 'THSarabunIT9');
+      });
+
+      window.getPo5DocFontMode = function() { return currentMode; };
+      window.isPo5ThaiDigitsFont = function() { return currentMode === 'THSarabunIT9'; };
+      window.getPo5DocFontCss = function() { return currentMode === 'THSarabunIT9' ? FONT_CSS_IT9 : FONT_CSS_PSK; };
+      window.toPo5DocDigits = function(str) {
+        return currentMode === 'THSarabunIT9' ? toThaiDigits_(str) : toArabicDigits_(str);
+      };
+      window.setPo5DocFontMode = function(mode) {
+        var next = (mode === 'THSarabunIT9') ? 'THSarabunIT9' : 'THSarabunPSK';
+        currentMode = next;
+        try { localStorage.setItem(STORAGE_KEY, next); } catch (e) {}
+        syncUI_(next, true);
+        try {
+          window.dispatchEvent(new CustomEvent('po5:font-changed', {
+            detail: { mode: next, isIT9: next === 'THSarabunIT9', fontCss: window.getPo5DocFontCss() }
+          }));
+        } catch (e) {}
+        return next;
+      };
+      window.po5FontManager = {
+        getMode: window.getPo5DocFontMode,
+        setMode: window.setPo5DocFontMode,
+        getCss: window.getPo5DocFontCss,
+        toDigits: window.toPo5DocDigits,
+        syncCheckboxes: function() { syncPrintCheckboxes_(currentMode === 'THSarabunIT9', false); },
+        applyToPopup: applyToPopupDocument_
+      };
+
+      syncUI_(currentMode, false);
+      document.addEventListener('DOMContentLoaded', function() { syncUI_(currentMode, false); });
+    })();
 
     function filterPrimaryStudentsOnly_(list) {
       if (!Array.isArray(list)) return [];
@@ -2186,6 +2524,9 @@ function initAttendanceDaysForm() {
       }
       try {
         applyAcademicPeriodDefault(pageName);
+        if (window.po5FontManager && typeof window.po5FontManager.syncCheckboxes === 'function') {
+          window.po5FontManager.syncCheckboxes();
+        }
         if (pageName === 'dashboard') {
           updateDashboardCounters();
           if (typeof window.loadPo5RealDashboardProgress === 'function') window.loadPo5RealDashboardProgress(false);
