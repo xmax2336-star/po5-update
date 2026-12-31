@@ -1,0 +1,312 @@
+<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+  <h2 class="text-sm font-extrabold text-slate-900">👥 จัดการบัญชีและสิทธิ์ผู้ใช้ (แอดมิน / ครูประจำชั้น / ครูรายวิชา)</h2>
+  <p class="mt-1 text-xs text-slate-600">รองรับสิทธิ์ 3 ระดับ: ผู้ดูแลระบบ, ครูประจำชั้น (สามารถเพิ่มวิชาที่สอนข้ามห้องได้), และครูผู้สอนรายวิชา (กรอกคะแนน/พิมพ์ ปพ.5 เฉพาะห้องและวิชาที่ได้รับมอบหมาย)</p>
+  <form id="po5AccountForm" class="mt-3 grid gap-3 sm:grid-cols-2">
+    <label class="text-sm">ชื่อผู้ใช้
+      <input name="username" required maxlength="48" autocomplete="off" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+    </label>
+    <label class="text-sm">รหัสผ่านใหม่
+      <input name="password" type="password" minlength="4" maxlength="128" autocomplete="new-password" placeholder="เว้นว่างเมื่อแก้ไขเพื่อใช้รหัสเดิม" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+    </label>
+    <label class="text-sm">สิทธิ์การใช้งาน
+      <select name="role" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+        <option value="TEACHER">ครูประจำชั้น</option>
+        <option value="SUBJECT_TEACHER">ครูผู้สอนรายวิชา (เฉพาะวิชา/ห้องที่เลือก)</option>
+        <option value="ADMIN">ผู้ดูแลระบบ</option>
+      </select>
+    </label>
+    <label id="po5AssignedClassWrap" class="text-sm">ห้องประจำชั้น
+      <select name="assignedClass" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5"></select>
+    </label>
+    <label class="text-sm sm:col-span-2">ชื่อ-สกุลครู
+      <input name="teacherName" maxlength="100" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+    </label>
+
+    <!-- เลือกรายวิชาที่รับผิดชอบ (สำหรับครูรายวิชา หรือครูประจำชั้นที่สอนข้ามห้อง) -->
+    <div id="po5TeachingAssignBox" class="sm:col-span-2 rounded-lg border border-indigo-200 bg-white p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-bold text-indigo-900" id="po5TeachingAssignLabel">รายวิชาที่รับผิดชอบสอน (เลือกห้อง + วิชา แล้วกดเพิ่ม)</div>
+        <span class="text-[11px] text-slate-500" id="po5TeachingAssignHint">เลือกได้หลายห้องและหลายวิชา เช่น ภาษาอังกฤษ ป.4/1, ป.5/1, ป.6/1</span>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-2 items-end">
+        <label class="text-xs">ห้องเรียน
+          <select id="po5AssignRoomPick" class="mt-1 block rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"></select>
+        </label>
+        <label class="text-xs flex-1 min-w-[180px]">รายวิชา
+          <select id="po5AssignSubjectPick" class="mt-1 block w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"></select>
+        </label>
+        <button type="button" id="po5AddAssignBtn" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700">+ เพิ่มรายวิชา</button>
+        <button type="button" id="po5AddSameSubAllRoomsBtn" class="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100" title="เพิ่มวิชานี้ทุกห้องที่มีชื่อวิชาเดียวกัน">+ ทุกชั้นที่ชื่อวิชาตรงกัน</button>
+      </div>
+      <div id="po5AssignChips" class="mt-2.5 flex flex-wrap gap-1.5 min-h-[28px]"></div>
+    </div>
+
+    <div class="sm:col-span-2 flex items-end gap-2">
+      <button type="submit" class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">บันทึกบัญชี</button>
+      <button type="reset" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">ล้างฟอร์ม</button>
+    </div>
+  </form>
+  <p id="po5AccountsStatus" role="status" class="mt-2 text-sm text-slate-700"></p>
+  <div class="mt-3 overflow-x-auto rounded-lg border border-blue-200 bg-white">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-100">
+        <tr><th class="p-2">ชื่อผู้ใช้</th><th class="p-2">สิทธิ์</th><th class="p-2">ห้อง/รายวิชาที่รับผิดชอบ</th><th class="p-2">ชื่อครู</th><th class="p-2">จัดการ</th></tr>
+      </thead>
+      <tbody id="po5AccountRows"></tbody>
+    </table>
+  </div>
+</section>
+<script>
+  var po5PendingAssignments_ = [];
+
+  function po5GetSubjectsForRoomPick_(room) {
+    var clean = String(room || '').trim();
+    var grade = clean.split('/')[0];
+    var list = (window.globalSubjects || []).filter(function(s) {
+      if (!s || s.error || !s.code) return false;
+      var lv = String(s.classLevel || '').trim();
+      return lv === clean || lv === grade || lv === 'ทุกชั้น' || lv === (grade + '/1');
+    });
+    var seen = Object.create(null);
+    return list.filter(function(s) {
+      var c = String(s.code).trim();
+      if (seen[c]) return false;
+      seen[c] = true;
+      return true;
+    });
+  }
+
+  function refreshPo5AssignSubjectPicker_() {
+    var roomPick = document.getElementById('po5AssignRoomPick');
+    var subPick = document.getElementById('po5AssignSubjectPick');
+    if (!roomPick || !subPick) return;
+    var subs = po5GetSubjectsForRoomPick_(roomPick.value);
+    subPick.replaceChildren();
+    if (!subs.length) {
+      subPick.add(new Option('-- ยังไม่มีรายวิชาของห้องนี้ --', ''));
+      return;
+    }
+    subs.forEach(function(s) {
+      var opt = new Option(s.code + ' ' + s.name, s.code + '|' + s.name);
+      subPick.add(opt);
+    });
+  }
+
+  function renderPo5AssignChips_() {
+    var box = document.getElementById('po5AssignChips');
+    if (!box) return;
+    box.replaceChildren();
+    if (!po5PendingAssignments_.length) {
+      var empty = document.createElement('span');
+      empty.className = 'text-xs text-slate-400';
+      empty.textContent = 'ยังไม่ได้เลือกรายวิชา';
+      box.appendChild(empty);
+      return;
+    }
+    po5PendingAssignments_.forEach(function(item, idx) {
+      var chip = document.createElement('span');
+      chip.className = 'inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800';
+      chip.textContent = item.className + ' : ' + item.subjectCode + (item.subjectName ? (' ' + item.subjectName) : '');
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.textContent = '×';
+      del.className = 'ml-1 rounded-full px-1 text-rose-600 hover:bg-rose-100 font-bold';
+      del.onclick = function() {
+        po5PendingAssignments_.splice(idx, 1);
+        renderPo5AssignChips_();
+      };
+      chip.appendChild(del);
+      box.appendChild(chip);
+    });
+  }
+
+  function refreshPo5AccountRoomOptions() {
+    var form = document.getElementById('po5AccountForm'); if (!form) return;
+    var room = form.elements.assignedClass, selected = room.value;
+    var rooms = typeof window.getSchoolClassRooms === 'function' ? window.getSchoolClassRooms() : window.getPrimaryClassRooms();
+    room.replaceChildren.apply(room, rooms.map(function(name) { return new Option(name, name); }));
+    if (rooms.indexOf(selected) >= 0) room.value = selected;
+
+    var roomPick = document.getElementById('po5AssignRoomPick');
+    if (roomPick) {
+      var prevPick = roomPick.value;
+      var primaryRooms = typeof window.getPrimaryClassRooms === 'function' ? window.getPrimaryClassRooms() : rooms;
+      roomPick.replaceChildren.apply(roomPick, primaryRooms.map(function(name) { return new Option(name, name); }));
+      if (primaryRooms.indexOf(prevPick) >= 0) roomPick.value = prevPick;
+      refreshPo5AssignSubjectPicker_();
+    }
+  }
+
+  function loadPo5AccountSettings() {
+    var form = document.getElementById('po5AccountForm');
+    var rows = document.getElementById('po5AccountRows');
+    var status = document.getElementById('po5AccountsStatus');
+    var room = form.elements.assignedClass;
+    var roomWrap = document.getElementById('po5AssignedClassWrap');
+    var assignBox = document.getElementById('po5TeachingAssignBox');
+    var assignLabel = document.getElementById('po5TeachingAssignLabel');
+    var roomPick = document.getElementById('po5AssignRoomPick');
+    var subPick = document.getElementById('po5AssignSubjectPick');
+    var addBtn = document.getElementById('po5AddAssignBtn');
+    var addAllBtn = document.getElementById('po5AddSameSubAllRoomsBtn');
+    var save = form.querySelector('button[type="submit"]');
+    refreshPo5AccountRoomOptions();
+
+    function syncRoleUi_() {
+      var role = form.elements.role.value;
+      room.disabled = role !== 'TEACHER';
+      room.required = role === 'TEACHER';
+      if (roomWrap) roomWrap.classList.toggle('opacity-50', role !== 'TEACHER');
+      if (assignBox) assignBox.classList.toggle('hidden', role === 'ADMIN');
+      if (assignLabel) {
+        assignLabel.textContent = role === 'SUBJECT_TEACHER'
+          ? 'รายวิชาและห้องที่สอน (บังคับอย่างน้อย 1 รายวิชา)'
+          : 'รายวิชาที่สอนเพิ่มเติมต่างห้อง (ไม่บังคับ — ห้องประจำชั้นกรอกได้ทุกวิชาอยู่แล้ว)';
+      }
+      if (!room.disabled && !room.value && room.options.length) room.selectedIndex = 0;
+      renderPo5AssignChips_();
+    }
+
+    if (roomPick) roomPick.onchange = refreshPo5AssignSubjectPicker_;
+    if (addBtn) {
+      addBtn.onclick = function() {
+        var rm = roomPick.value;
+        var raw = subPick.value;
+        if (!rm || !raw) return;
+        var parts = raw.split('|');
+        var code = parts[0], name = parts.slice(1).join('|');
+        if (!po5PendingAssignments_.some(function(a) { return a.className === rm && a.subjectCode === code; })) {
+          po5PendingAssignments_.push({ className: rm, subjectCode: code, subjectName: name });
+          renderPo5AssignChips_();
+        }
+      };
+    }
+    if (addAllBtn) {
+      addAllBtn.onclick = function() {
+        var raw = subPick.value;
+        if (!raw) return;
+        var targetName = raw.split('|').slice(1).join('|').trim();
+        var primaryRooms = typeof window.getPrimaryClassRooms === 'function' ? window.getPrimaryClassRooms() : [];
+        primaryRooms.forEach(function(rm) {
+          po5GetSubjectsForRoomPick_(rm).forEach(function(s) {
+            if (String(s.name || '').trim() === targetName) {
+              if (!po5PendingAssignments_.some(function(a) { return a.className === rm && a.subjectCode === s.code; })) {
+                po5PendingAssignments_.push({ className: rm, subjectCode: s.code, subjectName: s.name });
+              }
+            }
+          });
+        });
+        renderPo5AssignChips_();
+      };
+    }
+
+    function roleLabel_(r) {
+      if (r === 'ADMIN') return 'ผู้ดูแลระบบ';
+      if (r === 'SUBJECT_TEACHER') return 'ครูผู้สอนรายวิชา';
+      return 'ครูประจำชั้น';
+    }
+
+    function scopeSummary_(account) {
+      if (account.role === 'ADMIN') return 'ทุกชั้นเรียน / ทุกรายวิชา';
+      var parts = [];
+      if (account.role === 'TEACHER' && account.assignedClass) parts.push('ประจำชั้น ' + account.assignedClass);
+      var assigns = Array.isArray(account.teachingAssignments) ? account.teachingAssignments : [];
+      if (assigns.length) {
+        parts.push((account.role === 'TEACHER' ? 'สอนเพิ่ม: ' : '') + assigns.map(function(a) {
+          return a.className + '(' + a.subjectCode + ')';
+        }).join(', '));
+      }
+      return parts.join(' • ') || '-';
+    }
+
+    function showAccounts(accounts) {
+      rows.replaceChildren();
+      accounts.forEach(function(account) {
+        var row = rows.insertRow();
+        [account.username, roleLabel_(account.role), scopeSummary_(account), account.teacherName].forEach(function(value) {
+          var cell = row.insertCell();
+          cell.className = 'border-t border-slate-100 p-2 align-top';
+          cell.textContent = value;
+        });
+        var actions = row.insertCell();
+        actions.className = 'border-t border-slate-100 p-2 whitespace-nowrap align-top';
+        if (account.username.toLowerCase() === 'admin') {
+          actions.textContent = 'บัญชีหลัก';
+          return;
+        }
+        var edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'แก้ไข';
+        edit.className = 'mr-3 text-blue-700 font-semibold';
+        edit.onclick = function() {
+          form.elements.username.value = account.username;
+          form.elements.role.value = account.role;
+          if (account.assignedClass) room.value = account.assignedClass;
+          form.elements.teacherName.value = account.teacherName;
+          form.elements.password.value = '';
+          po5PendingAssignments_ = Array.isArray(account.teachingAssignments)
+            ? account.teachingAssignments.map(function(a) { return Object.assign({}, a); })
+            : [];
+          syncRoleUi_();
+          status.textContent = 'แก้ไขบัญชี ' + account.username + ' (เว้นรหัสผ่านว่างเพื่อใช้รหัสเดิม)';
+        };
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'ลบ';
+        remove.className = 'text-red-700 font-semibold';
+        remove.onclick = function() {
+          if (!confirm('ลบบัญชี ' + account.username + ' หรือไม่?')) return;
+          remove.disabled = true;
+          window.po5Run.withSuccessHandler(function(accounts) {
+            showAccounts(accounts);
+            status.textContent = 'ลบบัญชีแล้ว';
+          }).withFailureHandler(function(error) {
+            remove.disabled = false;
+            status.textContent = error.message;
+          }).removeAccount(account.username);
+        };
+        actions.append(edit, remove);
+      });
+    }
+
+    form.elements.role.onchange = syncRoleUi_;
+    form.onreset = function() {
+      po5PendingAssignments_ = [];
+      setTimeout(syncRoleUi_, 0);
+    };
+    syncRoleUi_();
+
+    form.onsubmit = function(event) {
+      event.preventDefault();
+      if (save.disabled) return;
+      var role = form.elements.role.value;
+      if (role === 'SUBJECT_TEACHER' && !po5PendingAssignments_.length) {
+        status.textContent = 'กรุณาเพิ่มห้องเรียนและรายวิชาที่สอนอย่างน้อย 1 รายวิชา';
+        return;
+      }
+      var details = {
+        username: form.elements.username.value,
+        role: role,
+        assignedClass: role === 'TEACHER' ? room.value : (role === 'ADMIN' ? 'ALL' : ''),
+        teacherName: form.elements.teacherName.value,
+        password: form.elements.password.value,
+        teachingAssignments: role === 'ADMIN' ? [] : po5PendingAssignments_.slice()
+      };
+      form.elements.password.value = '';
+      save.disabled = true;
+      status.textContent = 'กำลังบันทึก...';
+      window.po5Run.withSuccessHandler(function(accounts) {
+        showAccounts(accounts);
+        form.reset();
+        save.disabled = false;
+        status.textContent = 'บันทึกบัญชีแล้ว';
+      }).withFailureHandler(function(error) {
+        save.disabled = false;
+        status.textContent = error.message;
+      }).saveAccount(details);
+    };
+    window.po5Run.withSuccessHandler(showAccounts).withFailureHandler(function(error) {
+      status.textContent = error.message;
+    }).listAccounts();
+  }
+</script>
