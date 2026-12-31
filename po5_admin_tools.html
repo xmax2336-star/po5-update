@@ -154,6 +154,125 @@
   </form>
 </dialog>
 
+<!-- 5. Modal: แก้ไขรายวิชาพร้อมกันหลายรายการ (Subject Bulk Edit) -->
+<dialog id="po5SubBulkEditDialog" class="m-auto w-[min(96vw,580px)] rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl backdrop:bg-slate-900/50">
+  <form id="po5SubBulkEditForm" class="space-y-4">
+    <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+      <div>
+        <h2 class="text-base font-extrabold text-indigo-950">✏️ แก้ไขรายวิชาพร้อมกัน (<span id="po5SubBulkEditCount">0</span> รายวิชา)</h2>
+        <p id="po5SubBulkEditPreview" class="text-xs text-slate-500 mt-0.5 line-clamp-2"></p>
+      </div>
+      <button type="button" onclick="document.getElementById('po5SubBulkEditDialog').close()" class="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-100">✕</button>
+    </div>
+
+    <div class="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-[11.5px] text-indigo-900">
+      💡 <strong>ติ๊กเลือกเฉพาะช่องที่ต้องการเปลี่ยน</strong> ช่องที่ไม่ได้ติ๊กจะคงข้อมูลเดิมของแต่ละวิชาไว้ทั้งหมด (รหัสวิชาและชื่อวิชาจะไม่ถูกเปลี่ยนแปลง)
+    </div>
+
+    <div class="space-y-3 max-h-[55vh] overflow-y-auto pr-1 text-xs">
+      <!-- 1. ครูผู้สอน -->
+      <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+        <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+          <input type="checkbox" id="po5BulkChkTeacher" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+          <span>เปลี่ยนครูผู้สอน</span>
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select id="po5BulkValTeacher" disabled class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100"></select>
+          <input id="po5BulkValTeacherCustom" type="text" disabled placeholder="หรือพิมพ์ชื่อครูเอง..." class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+        </div>
+      </div>
+
+      <!-- 2. ชั้นเรียน & ประเภทวิชา -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkClass" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนชั้นเรียน</span>
+          </label>
+          <select id="po5BulkValClass" disabled class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100"></select>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkType" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนประเภทวิชา</span>
+          </label>
+          <select id="po5BulkValType" disabled class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+            <option value="พื้นฐาน">พื้นฐาน</option>
+            <option value="เพิ่มเติม">เพิ่มเติม</option>
+            <option value="กิจกรรมพัฒนาผู้เรียน">กิจกรรมพัฒนาผู้เรียน</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 3. กลุ่มสาระ -->
+      <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+        <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+          <input type="checkbox" id="po5BulkChkCategory" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+          <span>เปลี่ยนกลุ่มสาระการเรียนรู้</span>
+        </label>
+        <select id="po5BulkValCategory" disabled class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+          <option value="ภาษาไทย">ภาษาไทย</option>
+          <option value="คณิตศาสตร์">คณิตศาสตร์</option>
+          <option value="วิทยาศาสตร์และเทคโนโลยี">วิทยาศาสตร์และเทคโนโลยี</option>
+          <option value="สังคมศึกษา ศาสนา และวัฒนธรรม">สังคมศึกษา ศาสนา และวัฒนธรรม</option>
+          <option value="สุขศึกษาและพลศึกษา">สุขศึกษาและพลศึกษา</option>
+          <option value="ศิลปะ">ศิลปะ</option>
+          <option value="การงานอาชีพ">การงานอาชีพ</option>
+          <option value="ภาษาต่างประเทศ">ภาษาต่างประเทศ</option>
+          <option value="กิจกรรมพัฒนาผู้เรียน">กิจกรรมพัฒนาผู้เรียน</option>
+        </select>
+      </div>
+
+      <!-- 4. หน่วยกิต / เวลาเรียน / จำนวนครั้ง / สัดส่วน -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkCredit" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนหน่วยกิต / น้ำหนัก</span>
+          </label>
+          <input id="po5BulkValCredit" type="text" disabled placeholder="เช่น 1.0, 2.0, 4.0 หรือ -" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkHours" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนเวลาเรียน (ชั่วโมง/ปี)</span>
+          </label>
+          <input id="po5BulkValHours" type="number" min="0" max="500" step="1" disabled placeholder="เช่น 40, 80, 120, 160" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkTimes" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนจำนวนครั้งเก็บคะแนน</span>
+          </label>
+          <input id="po5BulkValTimes" type="number" min="1" max="20" step="1" disabled value="4" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs disabled:bg-slate-100">
+        </div>
+
+        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+          <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+            <input type="checkbox" id="po5BulkChkRatio" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
+            <span>เปลี่ยนสัดส่วนคะแนน</span>
+          </label>
+          <div class="flex items-center gap-1.5">
+            <input id="po5BulkValMid" type="number" min="0" max="100" step="5" disabled value="70" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-center text-xs disabled:bg-slate-100">
+            <span class="font-bold text-slate-500">:</span>
+            <input id="po5BulkValFin" type="number" min="0" max="100" step="5" disabled value="30" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-center text-xs disabled:bg-slate-100">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p id="po5SubBulkEditStatus" class="text-xs font-semibold text-indigo-700 min-h-[18px]" role="status"></p>
+
+    <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+      <button type="button" id="po5SubBulkEditCancelBtn" onclick="document.getElementById('po5SubBulkEditDialog').close()" class="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">ยกเลิก</button>
+      <button type="submit" id="po5SubBulkEditSubmitBtn" class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50">💾 บันทึกการแก้ไขทั้งหมด</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- ========================================================================= -->
 <!-- Template A: แท็บ 3 — รหัสผ่าน & ล็อกชื่อโรงเรียน / License (แบบโปรแกรมพัสดุ) -->
 <!-- ========================================================================= -->
@@ -1067,4 +1186,588 @@
       out.textContent = '❌ นำเข้าไม่สำเร็จ: ' + err.message;
     }).executeMigrationFromSpreadsheet(po5MigrateVerifiedId_, { autoBackup: true });
   };
+
+  // =========================================================================
+  // ระบบติ๊กเลือกหลายรายวิชา (ลบทีละหลายวิชา / แก้ไขพร้อมกัน) ในหน้า #page-subjects
+  // =========================================================================
+  (function initPo5SubjectBulkManager_() {
+    var selectedRows = new Set();
+    var lastClickedRowIdx = null;
+    var bulkBusy = false;
+    var isDecorating = false;
+    var observerBound = false;
+
+    function getSubjectTable_() {
+      var tbody = document.getElementById('subjectTableBody');
+      return tbody ? tbody.closest('table') : null;
+    }
+
+    function getVisibleRowIndices_() {
+      var tbody = document.getElementById('subjectTableBody');
+      if (!tbody) return [];
+      var list = [];
+      tbody.querySelectorAll('input.po5-sub-row-chk').forEach(function(cb) {
+        var r = parseInt(cb.getAttribute('data-row-index'), 10);
+        if (!isNaN(r)) list.push(r);
+      });
+      return list;
+    }
+
+    function getSubjectByRowIndex_(rowIdx) {
+      var all = Array.isArray(window.globalSubjects) ? window.globalSubjects : [];
+      for (var i = 0; i < all.length; i++) {
+        if (Number(all[i].rowIndex) === Number(rowIdx)) return all[i];
+      }
+      return null;
+    }
+
+    function pruneStaleSelection_() {
+      var all = Array.isArray(window.globalSubjects) ? window.globalSubjects : [];
+      if (!all.length) return;
+      var validSet = new Set(all.map(function(s) { return Number(s.rowIndex); }));
+      selectedRows.forEach(function(r) {
+        if (!validSet.has(r)) selectedRows.delete(r);
+      });
+    }
+
+    function extractRowIndexFromTr_(tr, fallbackIdx) {
+      if (!tr) return NaN;
+      var btns = tr.querySelectorAll('[onclick]');
+      for (var i = 0; i < btns.length; i++) {
+        var oc = btns[i].getAttribute('onclick') || '';
+        var m = oc.match(/(?:editSubject|deleteSubject)\(\s*(\d+)\s*\)/);
+        if (m) return parseInt(m[1], 10);
+      }
+      var list = Array.isArray(window.currentFilteredSubjects) ? window.currentFilteredSubjects : [];
+      if (fallbackIdx >= 0 && fallbackIdx < list.length && list[fallbackIdx] && list[fallbackIdx].rowIndex != null) {
+        return parseInt(list[fallbackIdx].rowIndex, 10);
+      }
+      return NaN;
+    }
+
+    function ensureBulkBar_() {
+      var page = document.getElementById('page-subjects');
+      var tbl = getSubjectTable_();
+      if (!page || !tbl) return null;
+      var bar = document.getElementById('po5SubBulkBar');
+      if (bar) return bar;
+      var anchor = tbl.closest('.overflow-x-auto') || tbl.parentElement;
+      if (!anchor || !anchor.parentElement) return null;
+      bar = document.createElement('div');
+      bar.id = 'po5SubBulkBar';
+      bar.className = 'mb-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs transition-all';
+      bar.innerHTML =
+        '<div class="flex flex-wrap items-center gap-2">' +
+          '<span id="po5SubBulkBadge" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 text-slate-700 px-3 py-1 font-bold">' +
+            '<i class="fas fa-check-square text-indigo-600"></i> เลือกแล้ว 0 รายวิชา' +
+          '</span>' +
+          '<span id="po5SubBulkHint" class="text-[11px] text-slate-500">ติ๊กช่องหน้ารายวิชาเพื่อลบหรือแก้ไขทีละหลายวิชา (กด Shift+คลิก เลือกเป็นช่วงได้)</span>' +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-1.5">' +
+          '<button type="button" id="po5SubBulkSelectPageBtn" class="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-2.5 py-1.5 font-bold text-slate-700 transition">☑️ เลือกทั้งหมดในหน้านี้</button>' +
+          '<button type="button" id="po5SubBulkEditBtn" class="hidden rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 font-extrabold text-white shadow-2xs transition disabled:opacity-50"><i class="fas fa-pen mr-1"></i>แก้ไขที่เลือก</button>' +
+          '<button type="button" id="po5SubBulkDeleteBtn" class="hidden rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 font-extrabold text-white shadow-2xs transition disabled:opacity-50"><i class="fas fa-trash-alt mr-1"></i>ลบที่เลือก</button>' +
+          '<button type="button" id="po5SubBulkClearBtn" class="hidden rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-2.5 py-1.5 font-bold text-slate-600 transition">ล้างการเลือก</button>' +
+        '</div>' +
+        '<div id="po5SubBulkProgress" class="hidden w-full rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs font-bold text-indigo-800"></div>';
+      anchor.parentElement.insertBefore(bar, anchor);
+
+      document.getElementById('po5SubBulkSelectPageBtn').onclick = function() {
+        if (bulkBusy) return;
+        var vis = getVisibleRowIndices_();
+        if (!vis.length) return;
+        var allChecked = vis.every(function(r) { return selectedRows.has(r); });
+        vis.forEach(function(r) {
+          if (allChecked) selectedRows.delete(r);
+          else selectedRows.add(r);
+        });
+        syncCheckboxVisuals_();
+      };
+      document.getElementById('po5SubBulkClearBtn').onclick = function() {
+        if (bulkBusy) return;
+        selectedRows.clear();
+        lastClickedRowIdx = null;
+        syncCheckboxVisuals_();
+      };
+      document.getElementById('po5SubBulkEditBtn').onclick = function() {
+        if (bulkBusy) return;
+        openPo5SubjectBulkEditModal_();
+      };
+      document.getElementById('po5SubBulkDeleteBtn').onclick = function() {
+        if (bulkBusy) return;
+        runPo5SubjectBulkDelete_();
+      };
+      return bar;
+    }
+
+    function ensureHeaderCheckbox_() {
+      var tbl = getSubjectTable_();
+      if (!tbl) return;
+      var tr = tbl.querySelector('thead tr');
+      if (!tr || tr.querySelector('th.po5-sub-chk-col')) return;
+      var th = document.createElement('th');
+      th.className = 'po5-sub-chk-col px-2 py-2.5 text-center w-10';
+      th.innerHTML = '<input type="checkbox" id="po5SubSelectAll" title="เลือกทั้งหมดที่แสดงอยู่" aria-label="เลือกทุกรายวิชาในหน้านี้" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">';
+      tr.insertBefore(th, tr.firstChild);
+      var master = th.querySelector('#po5SubSelectAll');
+      master.onchange = function() {
+        if (bulkBusy) { master.checked = !master.checked; return; }
+        var vis = getVisibleRowIndices_();
+        vis.forEach(function(r) {
+          if (master.checked) selectedRows.add(r);
+          else selectedRows.delete(r);
+        });
+        syncCheckboxVisuals_();
+      };
+    }
+
+    function syncCheckboxVisuals_() {
+      var tbody = document.getElementById('subjectTableBody');
+      if (!tbody) return;
+      var vis = [];
+      var visChecked = 0;
+      tbody.querySelectorAll('tr').forEach(function(tr) {
+        var cb = tr.querySelector('input.po5-sub-row-chk');
+        if (!cb) return;
+        var r = parseInt(cb.getAttribute('data-row-index'), 10);
+        if (isNaN(r)) return;
+        vis.push(r);
+        var isSel = selectedRows.has(r);
+        cb.checked = isSel;
+        cb.disabled = bulkBusy;
+        if (isSel) visChecked++;
+        tr.style.backgroundColor = isSel ? '#eef2ff' : '';
+      });
+
+      var master = document.getElementById('po5SubSelectAll');
+      if (master) {
+        master.disabled = bulkBusy || vis.length === 0;
+        master.checked = vis.length > 0 && visChecked === vis.length;
+        master.indeterminate = visChecked > 0 && visChecked < vis.length;
+      }
+
+      var totalSel = selectedRows.size;
+      var bar = document.getElementById('po5SubBulkBar');
+      var badge = document.getElementById('po5SubBulkBadge');
+      var hint = document.getElementById('po5SubBulkHint');
+      var selPageBtn = document.getElementById('po5SubBulkSelectPageBtn');
+      var editBtn = document.getElementById('po5SubBulkEditBtn');
+      var delBtn = document.getElementById('po5SubBulkDeleteBtn');
+      var clrBtn = document.getElementById('po5SubBulkClearBtn');
+
+      if (bar) {
+        bar.classList.toggle('border-indigo-300', totalSel > 0);
+        bar.classList.toggle('bg-indigo-50/70', totalSel > 0);
+        bar.classList.toggle('border-slate-200', totalSel === 0);
+        bar.classList.toggle('bg-white', totalSel === 0);
+      }
+      if (badge) {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-extrabold ' +
+          (totalSel > 0 ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700');
+        badge.innerHTML = '<i class="fas fa-check-square"></i> เลือกแล้ว ' + totalSel + ' รายวิชา';
+      }
+      if (hint) {
+        var hiddenSel = Math.max(0, totalSel - visChecked);
+        if (totalSel === 0) {
+          hint.textContent = 'ติ๊กช่องหน้ารายวิชาเพื่อลบหรือแก้ไขทีละหลายวิชา (กด Shift+คลิก เลือกเป็นช่วงได้)';
+        } else if (hiddenSel > 0) {
+          hint.textContent = 'แสดงในหน้านี้ ' + visChecked + ' วิชา • อีก ' + hiddenSel + ' วิชาอยู่ในชั้นอื่น';
+        } else {
+          hint.textContent = totalSel === 1 ? 'กด "แก้ไขที่เลือก" เพื่อแก้รายวิชานี้ หรือติ๊กเพิ่มเพื่อจัดการพร้อมกัน' : 'พร้อมแก้ไขหรือลบพร้อมกันทั้ง ' + totalSel + ' รายวิชาในคลิกเดียว';
+        }
+      }
+      if (selPageBtn) {
+        var allVis = vis.length > 0 && visChecked === vis.length;
+        selPageBtn.disabled = bulkBusy || vis.length === 0;
+        selPageBtn.textContent = allVis ? ('☐ ยกเลิกทั้งหน้า (' + vis.length + ')') : ('☑️ เลือกทั้งหน้า (' + vis.length + ')');
+      }
+      if (editBtn) {
+        editBtn.classList.toggle('hidden', totalSel === 0);
+        editBtn.disabled = bulkBusy;
+        editBtn.innerHTML = '<i class="fas fa-pen mr-1"></i>' + (totalSel === 1 ? 'แก้ไขวิชานี้' : ('แก้ไขที่เลือก (' + totalSel + ')'));
+      }
+      if (delBtn) {
+        delBtn.classList.toggle('hidden', totalSel === 0);
+        delBtn.disabled = bulkBusy;
+        delBtn.innerHTML = '<i class="fas fa-trash-alt mr-1"></i>ลบที่เลือก (' + totalSel + ')';
+      }
+      if (clrBtn) {
+        clrBtn.classList.toggle('hidden', totalSel === 0);
+        clrBtn.disabled = bulkBusy;
+      }
+    }
+
+    function decorateSubjectTable_() {
+      if (isDecorating) return;
+      var tbody = document.getElementById('subjectTableBody');
+      if (!tbody) return;
+      isDecorating = true;
+      try {
+        ensureHeaderCheckbox_();
+        ensureBulkBar_();
+        pruneStaleSelection_();
+
+        var trs = Array.from(tbody.querySelectorAll('tr'));
+        var dataIdx = 0;
+        trs.forEach(function(tr) {
+          if (tr.querySelector('td.po5-sub-chk-col')) { dataIdx++; return; }
+          var tds = tr.querySelectorAll('td');
+          // Empty / loading placeholder row with single colspan cell
+          if (tds.length === 1 && tds[0].hasAttribute('colspan')) {
+            if (!tds[0].dataset.po5BaseColspan) {
+              var orig = parseInt(tds[0].getAttribute('colspan'), 10) || 8;
+              tds[0].dataset.po5BaseColspan = String(orig);
+              tds[0].setAttribute('colspan', String(orig + 1));
+            }
+            return;
+          }
+          var rowIndex = extractRowIndexFromTr_(tr, dataIdx);
+          dataIdx++;
+          var td = document.createElement('td');
+          td.className = 'po5-sub-chk-col px-2 py-2 text-center align-middle cursor-pointer select-none';
+          if (isNaN(rowIndex)) {
+            td.innerHTML = '';
+            tr.insertBefore(td, tr.firstChild);
+            return;
+          }
+          td.innerHTML = '<input type="checkbox" class="po5-sub-row-chk h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer" data-row-index="' + rowIndex + '">';
+          var cb = td.querySelector('input.po5-sub-row-chk');
+          function handleToggle(shiftKey) {
+            if (bulkBusy) return;
+            var targetState = cb.checked;
+            if (shiftKey && lastClickedRowIdx !== null) {
+              var vis = getVisibleRowIndices_();
+              var a = vis.indexOf(lastClickedRowIdx);
+              var b = vis.indexOf(rowIndex);
+              if (a >= 0 && b >= 0) {
+                var lo = Math.min(a, b), hi = Math.max(a, b);
+                for (var k = lo; k <= hi; k++) {
+                  if (targetState) selectedRows.add(vis[k]);
+                  else selectedRows.delete(vis[k]);
+                }
+              } else {
+                if (targetState) selectedRows.add(rowIndex);
+                else selectedRows.delete(rowIndex);
+              }
+            } else {
+              if (targetState) selectedRows.add(rowIndex);
+              else selectedRows.delete(rowIndex);
+            }
+            lastClickedRowIdx = rowIndex;
+            syncCheckboxVisuals_();
+          }
+          cb.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            handleToggle(ev.shiftKey);
+          });
+          td.addEventListener('click', function(ev) {
+            if (ev.target === cb || bulkBusy) return;
+            cb.checked = !cb.checked;
+            handleToggle(ev.shiftKey);
+          });
+          tr.insertBefore(td, tr.firstChild);
+        });
+        syncCheckboxVisuals_();
+      } finally {
+        isDecorating = false;
+      }
+    }
+
+    function setBulkProgress_(text, isError) {
+      var el = document.getElementById('po5SubBulkProgress');
+      if (!el) return;
+      if (!text) {
+        el.classList.add('hidden');
+        el.textContent = '';
+        return;
+      }
+      el.classList.remove('hidden');
+      el.className = 'w-full rounded-lg border px-3 py-2 text-xs font-bold ' +
+        (isError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-indigo-50 border-indigo-200 text-indigo-800');
+      el.textContent = text;
+    }
+
+    function runPo5SubjectBulkDelete_() {
+      pruneStaleSelection_();
+      // Sort descending by rowIndex so deleting bottom rows never shifts upper row numbers!
+      var targets = Array.from(selectedRows)
+        .map(function(n) { return parseInt(n, 10); })
+        .filter(function(n) { return !isNaN(n) && n >= 2; })
+        .sort(function(a, b) { return b - a; });
+      if (!targets.length) return alert('กรุณาติ๊กเลือกรายวิชาที่ต้องการลบก่อนครับ');
+
+      var previewLines = targets.slice().reverse().slice(0, 12).map(function(rIdx) {
+        var s = getSubjectByRowIndex_(rIdx);
+        return s ? ('• ' + (s.classLevel || '') + ' ' + (s.code || '') + ' ' + (s.name || '')) : ('• แถวที่ ' + rIdx);
+      });
+      if (targets.length > 12) previewLines.push('...และอีก ' + (targets.length - 12) + ' รายวิชา');
+
+      if (!confirm('ยืนยันลบรายวิชาที่เลือกทั้งหมด ' + targets.length + ' รายวิชา ใช่หรือไม่?\n\n' + previewLines.join('\n') + '\n\n⚠️ การลบไม่สามารถย้อนกลับได้')) return;
+
+      bulkBusy = true;
+      syncCheckboxVisuals_();
+      var total = targets.length;
+      var deleted = 0;
+
+      function nextDelete() {
+        if (deleted >= total) {
+          bulkBusy = false;
+          selectedRows.clear();
+          lastClickedRowIdx = null;
+          setBulkProgress_('✅ ลบรายวิชาสำเร็จครบทั้งหมด ' + deleted + ' รายวิชาแล้ว กำลังรีโหลดตาราง...', false);
+          syncCheckboxVisuals_();
+          if (typeof window.forceLoadAndRenderSubjects === 'function') {
+            window.forceLoadAndRenderSubjects(false);
+          }
+          setTimeout(function() { setBulkProgress_('', false); }, 3500);
+          return;
+        }
+        var rowIdx = targets[deleted];
+        var sub = getSubjectByRowIndex_(rowIdx);
+        var label = sub ? (sub.code + ' ' + sub.name) : ('แถว ' + rowIdx);
+        setBulkProgress_('⏳ กำลังลบรายวิชา ' + (deleted + 1) + ' / ' + total + ' (' + label + ')...', false);
+        window.po5RunFresh.withSuccessHandler(function() {
+          selectedRows.delete(rowIdx);
+          deleted++;
+          nextDelete();
+        }).withFailureHandler(function(err) {
+          bulkBusy = false;
+          selectedRows.clear();
+          lastClickedRowIdx = null;
+          var msg = '⚠️ ลบได้ ' + deleted + '/' + total + ' รายวิชา และหยุดเนื่องจาก: ' + (err && err.message || err);
+          setBulkProgress_(msg, true);
+          syncCheckboxVisuals_();
+          alert(msg);
+          if (typeof window.forceLoadAndRenderSubjects === 'function') {
+            window.forceLoadAndRenderSubjects(false);
+          }
+        }).deleteSubjectRow(rowIdx);
+      }
+
+      nextDelete();
+    }
+
+    function bindBulkEditModalOnce_() {
+      var form = document.getElementById('po5SubBulkEditForm');
+      if (!form || form.dataset.bound) return;
+      form.dataset.bound = '1';
+
+      var pairs = [
+        ['po5BulkChkTeacher', ['po5BulkValTeacher', 'po5BulkValTeacherCustom']],
+        ['po5BulkChkClass', ['po5BulkValClass']],
+        ['po5BulkChkType', ['po5BulkValType']],
+        ['po5BulkChkCategory', ['po5BulkValCategory']],
+        ['po5BulkChkCredit', ['po5BulkValCredit']],
+        ['po5BulkChkHours', ['po5BulkValHours']],
+        ['po5BulkChkTimes', ['po5BulkValTimes']],
+        ['po5BulkChkRatio', ['po5BulkValMid', 'po5BulkValFin']]
+      ];
+      pairs.forEach(function(pair) {
+        var chk = document.getElementById(pair[0]);
+        if (!chk) return;
+        chk.onchange = function() {
+          pair[1].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.disabled = !chk.checked;
+          });
+        };
+      });
+
+      var midEl = document.getElementById('po5BulkValMid');
+      var finEl = document.getElementById('po5BulkValFin');
+      if (midEl && finEl) {
+        midEl.oninput = function() {
+          var v = Math.max(0, Math.min(100, parseInt(midEl.value, 10) || 0));
+          finEl.value = String(100 - v);
+        };
+      }
+
+      form.onsubmit = function(ev) {
+        ev.preventDefault();
+        if (bulkBusy) return;
+        var patch = {};
+        var anyField = false;
+        if (document.getElementById('po5BulkChkTeacher').checked) {
+          var customT = document.getElementById('po5BulkValTeacherCustom').value.trim();
+          var selT = document.getElementById('po5BulkValTeacher').value;
+          patch.teacher = customT || selT || '-';
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkClass').checked) {
+          patch.classLevel = document.getElementById('po5BulkValClass').value;
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkType').checked) {
+          patch.type = document.getElementById('po5BulkValType').value;
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkCategory').checked) {
+          patch.category = document.getElementById('po5BulkValCategory').value;
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkCredit').checked) {
+          patch.credit = document.getElementById('po5BulkValCredit').value.trim() || '-';
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkHours').checked) {
+          patch.hours = document.getElementById('po5BulkValHours').value.trim();
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkTimes').checked) {
+          patch.times = document.getElementById('po5BulkValTimes').value.trim() || '4';
+          anyField = true;
+        }
+        if (document.getElementById('po5BulkChkRatio').checked) {
+          var mRaw = parseInt(document.getElementById('po5BulkValMid').value, 10);
+          var fRaw = parseInt(document.getElementById('po5BulkValFin').value, 10);
+          var m = isNaN(mRaw) ? 70 : Math.max(0, Math.min(100, mRaw));
+          var f = isNaN(fRaw) ? (100 - m) : Math.max(0, Math.min(100, fRaw));
+          patch.ratio = m + ':' + f;
+          anyField = true;
+        }
+
+        var st = document.getElementById('po5SubBulkEditStatus');
+        if (!anyField) {
+          st.textContent = '⚠️ กรุณาติ๊กเลือกอย่างน้อย 1 หัวข้อที่ต้องการแก้ไข';
+          return;
+        }
+
+        var targets = Array.from(selectedRows)
+          .map(function(r) { return getSubjectByRowIndex_(r); })
+          .filter(Boolean);
+        if (!targets.length) {
+          st.textContent = '⚠️ ไม่พบรายวิชาที่เลือก';
+          return;
+        }
+
+        bulkBusy = true;
+        var submitBtn = document.getElementById('po5SubBulkEditSubmitBtn');
+        var cancelBtn = document.getElementById('po5SubBulkEditCancelBtn');
+        if (submitBtn) submitBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        syncCheckboxVisuals_();
+
+        var total = targets.length;
+        var done = 0;
+
+        function nextSave() {
+          if (done >= total) {
+            bulkBusy = false;
+            if (submitBtn) submitBtn.disabled = false;
+            if (cancelBtn) cancelBtn.disabled = false;
+            selectedRows.clear();
+            lastClickedRowIdx = null;
+            st.textContent = '✅ แก้ไขครบทั้ง ' + done + ' รายวิชาเรียบร้อยแล้ว!';
+            setBulkProgress_('✅ แก้ไขพร้อมกัน ' + done + ' รายวิชาเรียบร้อย กำลังรีโหลดตาราง...', false);
+            syncCheckboxVisuals_();
+            setTimeout(function() {
+              var dlg = document.getElementById('po5SubBulkEditDialog');
+              if (dlg && dlg.open) dlg.close();
+              if (typeof window.forceLoadAndRenderSubjects === 'function') {
+                window.forceLoadAndRenderSubjects(false);
+              }
+              setTimeout(function() { setBulkProgress_('', false); }, 3000);
+            }, 600);
+            return;
+          }
+          var orig = targets[done];
+          var payload = Object.assign({}, orig, patch, { rowIndex: orig.rowIndex });
+          st.textContent = '⏳ กำลังบันทึก ' + (done + 1) + ' / ' + total + ' (' + (orig.code || '') + ' ' + (orig.name || '') + ')...';
+          window.po5RunFresh.withSuccessHandler(function() {
+            done++;
+            nextSave();
+          }).withFailureHandler(function(err) {
+            bulkBusy = false;
+            if (submitBtn) submitBtn.disabled = false;
+            if (cancelBtn) cancelBtn.disabled = false;
+            st.textContent = '❌ หยุดที่รายการ ' + (done + 1) + '/' + total + ': ' + (err && err.message || err);
+            syncCheckboxVisuals_();
+            if (typeof window.forceLoadAndRenderSubjects === 'function') {
+              window.forceLoadAndRenderSubjects(false);
+            }
+          }).saveSubjectData(payload);
+        }
+
+        nextSave();
+      };
+    }
+
+    function openPo5SubjectBulkEditModal_() {
+      pruneStaleSelection_();
+      var targets = Array.from(selectedRows).map(function(r) { return getSubjectByRowIndex_(r); }).filter(Boolean);
+      if (!targets.length) return alert('กรุณาติ๊กเลือกรายวิชาที่ต้องการแก้ไขก่อนครับ');
+      if (targets.length === 1 && typeof window.editSubject === 'function') {
+        window.editSubject(targets[0].rowIndex);
+        return;
+      }
+      bindBulkEditModalOnce_();
+      var dlg = document.getElementById('po5SubBulkEditDialog');
+      if (!dlg) return;
+
+      document.getElementById('po5SubBulkEditCount').textContent = String(targets.length);
+      var names = targets.slice(0, 6).map(function(s) { return (s.classLevel || '') + ' ' + (s.code || '') + ' ' + (s.name || ''); });
+      if (targets.length > 6) names.push('และอีก ' + (targets.length - 6) + ' รายวิชา');
+      document.getElementById('po5SubBulkEditPreview').textContent = names.join(', ');
+      document.getElementById('po5SubBulkEditStatus').textContent = '';
+
+      // Reset checkboxes & disable inputs
+      ['po5BulkChkTeacher', 'po5BulkChkClass', 'po5BulkChkType', 'po5BulkChkCategory', 'po5BulkChkCredit', 'po5BulkChkHours', 'po5BulkChkTimes', 'po5BulkChkRatio'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) { el.checked = false; if (el.onchange) el.onchange(); }
+      });
+      document.getElementById('po5BulkValTeacherCustom').value = '';
+
+      // Populate teacher dropdown
+      var tSet = new Set();
+      (window.globalTeachers || []).forEach(function(t) { var c = String(t || '').trim(); if (c && c !== '-') tSet.add(c); });
+      Object.values(window.subHomeroomMap || {}).forEach(function(t) { var c = String(t || '').trim(); if (c && c !== '-') tSet.add(c); });
+      (window.globalSubjects || []).forEach(function(s) { var c = String(s && s.teacher || '').trim(); if (c && c !== '-') tSet.add(c); });
+      var tList = Array.from(tSet).sort(function(a, b) { return a.localeCompare(b, 'th'); });
+      var tSel = document.getElementById('po5BulkValTeacher');
+      tSel.innerHTML = '<option value="-">-- ไม่ระบุครู (-) --</option>' +
+        tList.map(function(t) { return '<option value="' + po5EscapeHtml_(t) + '">' + po5EscapeHtml_(t) + '</option>'; }).join('');
+
+      // Populate class dropdown
+      var rooms = (typeof window.getPrimaryClassRooms === 'function' ? window.getPrimaryClassRooms() : ['ป.1/1', 'ป.2/1', 'ป.3/1', 'ป.4/1', 'ป.5/1', 'ป.6/1']).slice();
+      (window.globalSubjects || []).forEach(function(s) { if (s && s.classLevel && rooms.indexOf(s.classLevel) < 0) rooms.push(s.classLevel); });
+      var cSel = document.getElementById('po5BulkValClass');
+      cSel.innerHTML = rooms.map(function(r) { return '<option value="' + po5EscapeHtml_(r) + '">' + po5EscapeHtml_(r) + '</option>'; }).join('');
+
+      dlg.showModal();
+    }
+
+    function attachObserver_() {
+      if (observerBound) return;
+      var tbody = document.getElementById('subjectTableBody');
+      if (!tbody) return;
+      observerBound = true;
+      decorateSubjectTable_();
+      if (typeof MutationObserver === 'function') {
+        var obs = new MutationObserver(function() {
+          decorateSubjectTable_();
+        });
+        obs.observe(tbody, { childList: true });
+      }
+    }
+
+    window.addEventListener('po5:session-ended', function() {
+      selectedRows.clear();
+      lastClickedRowIdx = null;
+      bulkBusy = false;
+    });
+
+    window.po5SubjectBulkManager_ = {
+      decorate: decorateSubjectTable_,
+      getSelected: function() { return Array.from(selectedRows).sort(function(a, b) { return b - a; }); },
+      selectRows: function(arr) { (arr || []).forEach(function(r) { selectedRows.add(Number(r)); }); syncCheckboxVisuals_(); },
+      clearSelection: function() { selectedRows.clear(); lastClickedRowIdx = null; syncCheckboxVisuals_(); },
+      runBulkDelete: runPo5SubjectBulkDelete_,
+      openBulkEdit: openPo5SubjectBulkEditModal_
+    };
+
+    attachObserver_();
+    if (!observerBound) {
+      document.addEventListener('DOMContentLoaded', attachObserver_);
+    }
+  })();
 </script>
