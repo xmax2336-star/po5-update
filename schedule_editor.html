@@ -1148,7 +1148,7 @@
     }).join('');
     win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สรุปภาระงานสอนครู</title>' +
       '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">' +
-      '<style>@page{size:A4 landscape;margin:12mm}body{font-family:"Sarabun",sans-serif;font-size:12px;color:#0f172a}h2{text-align:center;margin:0 0 4px;font-size:16px}p.sub{text-align:center;margin:0 0 12px;font-size:12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #334155;padding:5px 4px;text-align:center}th{background:#eef2ff;font-weight:700}.sig{margin-top:24px;width:100%;border:none}.sig td{border:none;padding-top:24px}</style></head><body>' +
+      '<style>@page{size:A4 landscape;margin:12mm}body{font-family:' + ((typeof window.getPo5DocFontCss === 'function') ? window.getPo5DocFontCss() : "'TH SarabunPSK','TH Sarabun New','Sarabun',serif") + ';font-size:14pt;color:#0f172a}h2{text-align:center;margin:0 0 4px;font-size:18pt}p.sub{text-align:center;margin:0 0 10px;font-size:13pt}table{width:100%;border-collapse:collapse}th,td{border:1px solid #334155;padding:4px;text-align:center;font-size:13pt}th{background:#eef2ff;font-weight:700}.sig{margin-top:20px;width:100%;border:none}.sig td{border:none;padding-top:22px}</style></head><body>' +
       '<h2>รายงานสรุปภาระงานสอนของครูผู้สอน ' + schEscape(schoolName) + '</h2>' +
       '<p class="sub">ปีการศึกษา ' + schEscape(yr) + ' ภาคเรียนที่ ' + schEscape(tm) + ' • เกณฑ์ภาระงาน ' + wl.thresholds.min + '–' + wl.thresholds.max + ' คาบ/สัปดาห์ • หมายเหตุ: กิจกรรมพัฒนาผู้เรียนและซ่อมเสริมไม่มีหน่วยกิต (ประเมิน ผ/มผ)</p>' +
       '<table><thead><tr><th>ที่</th><th>ชื่อ-สกุลครูผู้สอน</th><th>วิชาการ</th><th>กิจกรรมฯ<br>(ผ/มผ)</th><th>ซ่อมเสริม<br>(ผ/มผ)</th><th>รวม/สัปดาห์</th><th>จ.</th><th>อ.</th><th>พ.</th><th>พฤ.</th><th>ศ.</th><th>ติดกันสูงสุด</th><th>คาบว่าง</th><th>สถานะ</th><th>ชั้นเรียนที่สอน</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
@@ -1249,35 +1249,38 @@
   function openTimetablePrintWindow_(title, pagesHtml) {
     var win = window.open('', '_blank', 'width=1140,height=820');
     if (!win) return alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อพิมพ์ตารางครับ');
+    var docFont = (typeof window.getPo5DocFontCss === 'function')
+      ? window.getPo5DocFontCss()
+      : "'TH SarabunPSK','TH Sarabun New','Sarabun',serif";
     win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>' + schEscape(title) + '</title>' +
       '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">' +
       '<style>' +
         '@page{size:A4 landscape;margin:10mm;}' +
-        'body{font-family:"Sarabun",Tahoma,sans-serif;font-size:11.5px;color:#0f172a;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+        'body{font-family:' + docFont + ';font-size:13pt;color:#0f172a;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
         '.print-page{page-break-after:always;padding:2px 0;}' +
         '.print-page:last-child{page-break-after:auto;}' +
-        '.hdr{text-align:center;margin-bottom:8px;}' +
-        '.hdr .sc{font-size:13px;font-weight:700;}' +
-        '.hdr h1{font-size:17px;font-weight:800;margin:2px 0;}' +
-        '.hdr .meta{font-size:11.5px;color:#334155;}' +
+        '.hdr{text-align:center;margin-bottom:6px;}' +
+        '.hdr .sc{font-size:15pt;font-weight:700;}' +
+        '.hdr h1{font-size:19pt;font-weight:700;margin:1px 0;}' +
+        '.hdr .meta{font-size:13pt;color:#334155;}' +
         '.tt-grid{width:100%;border-collapse:collapse;table-layout:fixed;}' +
-        '.tt-grid th,.tt-grid td{border:1px solid #334155;padding:4px 3px;text-align:center;vertical-align:middle;}' +
-        '.tt-grid thead th{background:#e0e7ff;font-weight:700;}' +
-        '.tt-grid .day-col{background:#f1f5f9;font-weight:700;}' +
+        '.tt-grid th,.tt-grid td{border:1px solid #334155;padding:3px;text-align:center;vertical-align:middle;}' +
+        '.tt-grid thead th{background:#e0e7ff;font-weight:700;font-size:12.5pt;}' +
+        '.tt-grid .day-col{background:#f1f5f9;font-weight:700;font-size:13pt;}' +
         '.lunch-cell{background:#ffedd5;color:#9a3412;font-weight:700;}' +
-        '.empty-cell{color:#94a3b8;font-size:10.5px;}' +
+        '.empty-cell{color:#94a3b8;font-size:12pt;}' +
         '.slot-box{padding:2px;border-radius:4px;}' +
         '.cat-activity{background:#ecfdf5;}' +
         '.cat-remedial{background:#fff7ed;}' +
-        '.sub-name{font-weight:700;font-size:11.5px;line-height:1.25;}' +
-        '.sub-meta{font-size:10px;color:#475569;margin-top:1px;}' +
-        '.pf-tag{font-size:9px;font-weight:700;color:#166534;margin-top:1px;}' +
+        '.sub-name{font-weight:700;font-size:13pt;line-height:1.2;}' +
+        '.sub-meta{font-size:11.5pt;color:#475569;margin-top:1px;}' +
+        '.pf-tag{font-size:10.5pt;font-weight:700;color:#166534;margin-top:1px;}' +
         '.cat-remedial .pf-tag{color:#9a3412;}' +
-        '.sum-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:10.5px;}' +
-        '.sum-table th,.sum-table td{border:1px solid #64748b;padding:2.5px 5px;text-align:center;}' +
+        '.sum-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12pt;}' +
+        '.sum-table th,.sum-table td{border:1px solid #64748b;padding:2px 5px;text-align:center;}' +
         '.sum-table th{background:#f8fafc;font-weight:700;}' +
-        '.sig-table{width:100%;border:none;margin-top:14px;font-size:11px;text-align:center;}' +
-        '.sig-table td{width:33.3%;padding-top:16px;line-height:1.45;}' +
+        '.sig-table{width:100%;border:none;margin-top:12px;font-size:13pt;text-align:center;}' +
+        '.sig-table td{width:33.3%;padding-top:14px;line-height:1.35;}' +
       '</style></head><body>' + pagesHtml + '</body></html>');
     win.document.close();
     setTimeout(function() { win.focus(); win.print(); }, 500);
