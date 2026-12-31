@@ -117,7 +117,17 @@ var SchoolSchedule = (function() {
 
   function check(schedule, plans, config, classes) {
     var issues = [];
-    var valid = periods(config).filter(function(p) { return !p.isLunch; }).map(function(p) { return p.p; });
+    var allP = periods(config);
+    var validSet = Object.create(null);
+    var validCount = 0;
+    allP.forEach(function(p) { if (!p.isLunch) { validSet[String(p.p)] = true; validCount++; } });
+    var daySet = Object.create(null);
+    days.forEach(function(d) { daySet[d] = true; });
+    var classSet = Object.create(null);
+    (classes || []).forEach(function(c) { classSet[c] = true; });
+    var sharedSet = Object.create(null);
+    (config && config.sharedRooms || []).forEach(function(r) { var cr = clean(r); if (cr) sharedSet[cr] = true; });
+
     function issue(message, slot, warning) {
       issues.push({
         message: message,
@@ -127,183 +137,450 @@ var SchoolSchedule = (function() {
         warning: !!warning
       });
     }
-    schedule.forEach(function(slot, index) {
-      if (classes.indexOf(slot.className) < 0) return;
-      if (days.indexOf(slot.day) < 0 || valid.indexOf(String(slot.period)) < 0) {
+
+    // Single O(N) pass to index slots by day|period and by class
+    var byTime = Object.create(null);
+    var byClass = Object.create(null);
+    var planCodeMap = Object.create(null);
+    (classes || []).forEach(function(cls) {
+      var m = Object.create(null);
+      (plans[cls] || []).forEach(function(p) { m[p.code] = p; });
+      planCodeMap[cls] = m;
+      byClass[cls] = [];
+    });
+
+    (schedule || []).forEach(function(slot, index) {
+      var tk = slot.day + '|' + String(slot.period);
+      if (!byTime[tk]) byTime[tk] = [];
+      byTime[tk].push({
+        index: index,
+        slot: slot,
+        teacher: clean(slot.teacher),
+        room: clean(slot.room)
+      });
+      if (byClass[slot.className]) byClass[slot.className].push(slot);
+    });
+
+    (schedule || []).forEach(function(slot, index) {
+      if (!classSet[slot.className]) return;
+      if (!daySet[slot.day] || !validSet[String(slot.period)]) {
         issue('คาบอยู่นอกวันหรือเวลาที่ตั้งไว้', slot, false);
       }
-      var plan = (plans[slot.className] || []).find(function(p) { return p.code === slot.subjectCode; });
-      if (!plan) issue('วิชาไม่อยู่ในแผน: ' + slot.subjectName, slot, true);
-      if (!clean(slot.teacher) || clean(slot.teacher) === '-') {
+      if (!planCodeMap[slot.className] || !planCodeMap[slot.className][slot.subjectCode]) {
+        issue('วิชาไม่อยู่ในแผน: ' + slot.subjectName, slot, true);
+      }
+      var tClean = clean(slot.teacher);
+      var rClean = clean(slot.room);
+      if (!tClean || tClean === '-') {
         issue('ยังไม่ระบุครูผู้สอน: ' + slot.subjectName, slot, true);
       }
-      conflicts(schedule.filter(function(_, i) { return i !== index; }), slot, config).forEach(function(other) {
-        var reason = other.className === slot.className
-          ? 'ห้องเรียนมีคาบซ้อน'
-          : (clean(other.teacher) === clean(slot.teacher) && clean(slot.teacher) !== '-' ? 'ครูชนเวลา' : 'ห้องชนเวลา');
-        issue(reason + ' กับ ' + other.className + ' (' + (other.subjectName || '') + ')', slot, false);
-      });
-    });
-    classes.forEach(function(cls) {
-      var own = schedule.filter(function(s) { return s.className === cls; });
-      var plan = plans[cls] || [];
-      var target = plan.reduce(function(sum, p) { return sum + Number(p.weeklyPeriods || 0); }, 0);
-      var capacity = valid.length * days.length;
-      if (target !== capacity) {
-        issue('แผนรวม ' + target + ' คาบ แต่ตารางมี ' + capacity + ' คาบ', { className: cls }, true);
+      var bucket = byTime[slot.day + '|' + String(slot.period)] || [];
+      for (var i = 0; i < bucket.length; i++) {
+        var otherRec = bucket[i];
+        if (otherRec.index === index) continue;
+        var other = otherRec.slot;
+        var isSameClass = other.className === slot.className;
+        var isSameTeacher = !isSameClass && tClean && tClean !== '-' && tClean === otherRec.teacher;
+        var isSameRoom = !isSameClass && !isSameTeacher && rClean && rClean === otherRec.room && !sharedSet[rClean];
+        if (isSameClass || isSameTeacher || isSameRoom) {
+          var reason = isSameClass ? 'ห้องเรียนมีคาบซ้อน' : (isSameTeacher ? 'ครูชนเวลา' : 'ห้องชนเวลา');
+          issue(reason + ' กับ ' + other.className + ' (' + (other.subjectName || '') + ')', slot, false);
+        }
       }
-      plan.forEach(function(p) {
-        var used = own.filter(function(s) { return s.subjectCode === p.code; }).length;
+    });
+
+    var capacity = validCount * days.length;
+    (classes || []).forEach(function(cls) {
+      var own = byClass[cls] || [];
+      var plan = plans[cls] || [];
+      var target = 0;
+      var usedByCode = Object.create(null);
+      var validOwnCount = 0;
+      for (var i = 0; i < own.length; i++) {
+        var s = own[i];
+        usedByCode[s.subjectCode] = (usedByCode[s.subjectCode] || 0) + 1;
+        if (daySet[s.day] && validSet[String(s.period)]) validOwnCount++;
+      }
+      for (var j = 0; j < plan.length; j++) {
+        var p = plan[j];
         var expected = Number(p.weeklyPeriods || 0);
+        target += expected;
+        var used = usedByCode[p.code] || 0;
         if (used !== expected) {
           issue(p.name + ': ลง ' + used + '/' + expected + ' คาบ (' + (used < expected ? 'ขาด ' + (expected - used) : 'เกิน ' + (used - expected)) + ')', { className: cls }, true);
         }
-      });
-      var blank = capacity - own.filter(function(s) { return days.indexOf(s.day) >= 0 && valid.indexOf(String(s.period)) >= 0; }).length;
+      }
+      if (target !== capacity) {
+        issue('แผนรวม ' + target + ' คาบ แต่ตารางมี ' + capacity + ' คาบ', { className: cls }, true);
+      }
+      var blank = capacity - validOwnCount;
       if (blank > 0) issue('ยังมีช่องว่าง ' + blank + ' คาบ', { className: cls }, true);
     });
     return issues;
   }
 
-  function teacherConsecutiveIfPlaced_(schedule, teacher, day, periodStr, validPeriods) {
-    var t = clean(teacher);
-    if (!t || t === '-') return 0;
-    var taught = {};
-    schedule.forEach(function(s) {
-      if (clean(s.teacher) === t && s.day === day) taught[String(s.period)] = true;
-    });
-    taught[String(periodStr)] = true;
+  function maxRunFromMask_(mask) {
     var best = 0, run = 0;
-    for (var i = 0; i < validPeriods.length; i++) {
-      if (validPeriods[i].isLunch) { run = 0; continue; }
-      if (taught[String(validPeriods[i].p)]) { run++; if (run > best) best = run; }
-      else run = 0;
+    while (mask) {
+      if (mask & 1) {
+        run++;
+        if (run > best) best = run;
+      } else {
+        run = 0;
+      }
+      mask >>>= 1;
     }
     return best;
   }
 
-  function generate(schedule, cls, plans, config, random) {
+  function generate(schedule, cls, plans, config, random, opts) {
+    var t0 = Date.now();
     random = random || Math.random;
-    var base = schedule.filter(function(s) { return s.className !== cls || s.isLocked; });
-    var allP = periods(config);
-    var valid = allP.filter(function(p) { return !p.isLunch; });
-    var lunchIdx = allP.findIndex(function(p) { return p.isLunch; });
-    var morningCutoff = lunchIdx > 0 ? lunchIdx : Math.ceil(valid.length / 2);
-    var slots = [];
-    days.forEach(function(day) {
-      valid.forEach(function(p, pIdx) { slots.push({ day: day, period: p.p, pIdx: pIdx }); });
-    });
-    var best = null, bestRemaining = Infinity, bestPenalty = Infinity;
-    var maxConsec = Number(config.maxConsecutive) || 4;
+    opts = opts || {};
+    var maxAttempts = Number(opts.maxAttempts) || 16;
+    var deadlineMs = Number(opts.deadlineMs) || (t0 + 120);
+    var cfg = config || defaultConfig();
+    var allP = periods(cfg);
+    var valid = [];
+    var lunchPos = -1;
+    for (var ai = 0; ai < allP.length; ai++) {
+      if (allP[ai].isLunch) lunchPos = ai;
+      else valid.push({ p: String(allP[ai].p), posInAll: ai });
+    }
+    var P = valid.length;
+    var D = days.length;
+    var S = D * P;
+    var morningCutoff = lunchPos > 0 ? lunchPos : Math.ceil(P / 2);
+    var maxConsec = Number(cfg.maxConsecutive) || 4;
 
-    for (var attempt = 0; attempt < 48; attempt++) {
-      var result = base.slice();
-      var remaining = (plans || []).map(function(p) {
-        var lockedCnt = result.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
-        return { plan: p, meta: classifyPlan(p), count: Math.max(0, Number(p.weeklyPeriods || 0) - lockedCnt) };
-      });
+    var dayToIdx = Object.create(null);
+    for (var di = 0; di < D; di++) dayToIdx[days[di]] = di;
+    var periodToIdx = Object.create(null);
+    for (var pi = 0; pi < P; pi++) periodToIdx[valid[pi].p] = pi;
 
-      function candidate(p, meta, position) {
-        return {
-          className: cls,
-          day: position.day,
-          period: position.period,
-          subjectCode: p.code,
-          subjectName: p.name,
-          teacher: p.teacher || '-',
-          room: p.room || '',
-          category: meta.category,
-          hasCredit: meta.hasCredit,
-          evalType: meta.evalType,
-          isLocked: false
+    var slots = new Array(S);
+    for (var dIdx = 0; dIdx < D; dIdx++) {
+      for (var pIdx = 0; pIdx < P; pIdx++) {
+        var sid = dIdx * P + pIdx;
+        slots[sid] = {
+          id: sid,
+          day: days[dIdx],
+          dIdx: dIdx,
+          period: valid[pIdx].p,
+          pIdx: pIdx,
+          bit: 1 << valid[pIdx].posInAll
         };
       }
+    }
 
-      var totalScore = 0;
-      while (true) {
-        var options = remaining.filter(function(r) { return r.count > 0; }).map(function(r) {
-          return {
-            record: r,
-            positions: slots.filter(function(pos) { return !conflicts(result, candidate(r.plan, r.meta, pos), config).length; })
-          };
-        }).filter(function(o) { return o.positions.length; });
-        if (!options.length) break;
-        options.sort(function(a, b) {
-          return (a.positions.length / a.record.count) - (b.positions.length / b.record.count) ||
-            (b.record.count - a.record.count);
-        });
-        var option = options[0], plan = option.record.plan, meta = option.record.meta;
-        var ranked = option.positions.map(function(pos) {
-          var same = result.filter(function(s) { return s.className === cls && s.day === pos.day && s.subjectCode === plan.code; }).length;
-          var daily = result.filter(function(s) { return s.className === cls && s.day === pos.day; }).length;
-          var tClean = clean(plan.teacher);
-          var tDaily = (tClean && tClean !== '-') ? result.filter(function(s) { return s.day === pos.day && clean(s.teacher) === tClean; }).length : 0;
-          var tConsec = teacherConsecutiveIfPlaced_(result, tClean, pos.day, pos.period, allP);
-          var consecPen = tConsec > maxConsec ? (tConsec - maxConsec) * 18 : (tConsec >= 3 ? 4 : 0);
-          // Prefer afternoon for ACTIVITY / REMEDIAL, morning for heavy academic subjects
-          var timePref = 0;
-          if (meta.category === 'ACTIVITY' || meta.category === 'REMEDIAL') {
-            timePref = pos.pIdx < morningCutoff ? 6 : 0;
-          } else if (Number(plan.weeklyPeriods || 0) >= 3) {
-            timePref = pos.pIdx >= morningCutoff ? 3 : 0;
-          }
-          var sc = same * 28 + daily * 2 + tDaily * 3 + consecPen + timePref + random() * 3.5;
-          return { position: pos, score: sc };
-        }).sort(function(a, b) { return a.score - b.score; });
-        result.push(candidate(plan, meta, ranked[0].position));
-        totalScore += ranked[0].score;
-        option.record.count--;
+    var sharedSet = Object.create(null);
+    (cfg.sharedRooms || []).forEach(function(r) {
+      var cr = clean(r);
+      if (cr) sharedSet[cr] = true;
+    });
+
+    // Build O(1) base occupancy & counters from all other classes + locked slots of cls
+    var base = [];
+    var baseClassBusy = new Uint8Array(S);
+    var baseClassDay = new Uint8Array(D);
+    var baseLockedByCode = Object.create(null);
+    var baseSubDay = Object.create(null);
+    var baseTeacherBusy = Object.create(null);
+    var baseTeacherDay = Object.create(null);
+    var baseTeacherMask = Object.create(null);
+    var baseRoomBusy = Object.create(null);
+
+    function ensureArr_(map, key, len) {
+      var a = map[key];
+      if (!a) { a = new Uint8Array(len); map[key] = a; }
+      return a;
+    }
+    function ensureMask_(map, key) {
+      var a = map[key];
+      if (!a) { a = new Int32Array(D); map[key] = a; }
+      return a;
+    }
+
+    for (var si = 0; si < (schedule || []).length; si++) {
+      var s = schedule[si];
+      if (s.className === cls && !s.isLocked) continue;
+      base.push(s);
+      var sDay = dayToIdx[s.day];
+      var sPer = periodToIdx[String(s.period)];
+      if (sDay === undefined || sPer === undefined) continue;
+      var slotId = sDay * P + sPer;
+      var bit = slots[slotId].bit;
+      if (s.className === cls) {
+        baseClassBusy[slotId] = 1;
+        baseClassDay[sDay]++;
+        baseLockedByCode[s.subjectCode] = (baseLockedByCode[s.subjectCode] || 0) + 1;
+        var sdKey = s.subjectCode + '|' + sDay;
+        baseSubDay[sdKey] = (baseSubDay[sdKey] || 0) + 1;
+      }
+      var st = clean(s.teacher);
+      if (st && st !== '-') {
+        ensureArr_(baseTeacherBusy, st, S)[slotId] = 1;
+        ensureArr_(baseTeacherDay, st, D)[sDay]++;
+        ensureMask_(baseTeacherMask, st)[sDay] |= bit;
+      }
+      var sr = clean(s.room);
+      if (sr && !sharedSet[sr]) {
+        ensureArr_(baseRoomBusy, sr, S)[slotId] = 1;
+      }
+    }
+
+    // Prepare cleaned plan list and collect touched teachers/rooms once
+    var planList = [];
+    var touchedTeachers = [];
+    var touchedTeacherSet = Object.create(null);
+    var touchedRooms = [];
+    var touchedRoomSet = Object.create(null);
+
+    (plans || []).forEach(function(p) {
+      var need = Math.max(0, Number(p.weeklyPeriods || 0) - (baseLockedByCode[p.code] || 0));
+      if (need <= 0) return;
+      var meta = classifyPlan(p);
+      var tc = clean(p.teacher);
+      if (tc === '-') tc = '';
+      var rc = clean(p.room);
+      if (rc && sharedSet[rc]) rc = '';
+      if (tc && !touchedTeacherSet[tc]) { touchedTeacherSet[tc] = true; touchedTeachers.push(tc); }
+      if (rc && !touchedRoomSet[rc]) { touchedRoomSet[rc] = true; touchedRooms.push(rc); }
+      planList.push({
+        plan: p,
+        meta: meta,
+        code: p.code,
+        name: p.name,
+        rawTeacher: p.teacher || '-',
+        rawRoom: p.room || '',
+        teacher: tc,
+        room: rc,
+        need: need,
+        isActRem: meta.category === 'ACTIVITY' || meta.category === 'REMEDIAL',
+        isHeavy: meta.category === 'ACADEMIC' && Number(p.weeklyPeriods || 0) >= 3
+      });
+    });
+
+    if (!planList.length) {
+      return { schedule: base, remaining: [], elapsedMs: Date.now() - t0 };
+    }
+
+    var bestPlaced = null;
+    var bestRemaining = Infinity;
+    var bestPenalty = Infinity;
+    var numPlans = planList.length;
+
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0 && Date.now() >= deadlineMs) break;
+
+      var classBusy = new Uint8Array(baseClassBusy);
+      var classDay = new Uint8Array(baseClassDay);
+      var tBusy = Object.create(null);
+      var tDay = Object.create(null);
+      var tMask = Object.create(null);
+      for (var ti = 0; ti < touchedTeachers.length; ti++) {
+        var tn = touchedTeachers[ti];
+        tBusy[tn] = baseTeacherBusy[tn] ? new Uint8Array(baseTeacherBusy[tn]) : new Uint8Array(S);
+        tDay[tn] = baseTeacherDay[tn] ? new Uint8Array(baseTeacherDay[tn]) : new Uint8Array(D);
+        tMask[tn] = baseTeacherMask[tn] ? new Int32Array(baseTeacherMask[tn]) : new Int32Array(D);
+      }
+      var rBusy = Object.create(null);
+      for (var ri = 0; ri < touchedRooms.length; ri++) {
+        var rn = touchedRooms[ri];
+        rBusy[rn] = baseRoomBusy[rn] ? new Uint8Array(baseRoomBusy[rn]) : new Uint8Array(S);
       }
 
-      var missing = remaining.reduce(function(sum, r) { return sum + r.count; }, 0);
+      var remCounts = new Int16Array(numPlans);
+      var subDay = new Array(numPlans);
+      for (var pi2 = 0; pi2 < numPlans; pi2++) {
+        remCounts[pi2] = planList[pi2].need;
+        var sd = new Uint8Array(D);
+        var pCode = planList[pi2].code;
+        for (var d2 = 0; d2 < D; d2++) sd[d2] = baseSubDay[pCode + '|' + d2] || 0;
+        subDay[pi2] = sd;
+      }
+
+      var placed = [];
+      var totalScore = 0;
+
+      while (true) {
+        // MRV heuristic: find remaining plan with minimum (validSlots / remCount) using O(1) checks
+        var bestPlanIdx = -1;
+        var bestRatio = Infinity;
+        var bestRemTie = -1;
+        var bestValidSlotCount = 0;
+
+        for (var k = 0; k < numPlans; k++) {
+          var rem = remCounts[k];
+          if (rem <= 0) continue;
+          var item = planList[k];
+          var tb = item.teacher ? tBusy[item.teacher] : null;
+          var rb = item.room ? rBusy[item.room] : null;
+          var validCnt = 0;
+          for (var sid2 = 0; sid2 < S; sid2++) {
+            if (classBusy[sid2]) continue;
+            if (tb && tb[sid2]) continue;
+            if (rb && rb[sid2]) continue;
+            validCnt++;
+          }
+          if (validCnt === 0) continue;
+          var ratio = validCnt / rem;
+          if (ratio < bestRatio || (ratio === bestRatio && rem > bestRemTie)) {
+            bestRatio = ratio;
+            bestRemTie = rem;
+            bestPlanIdx = k;
+            bestValidSlotCount = validCnt;
+          }
+        }
+
+        if (bestPlanIdx < 0) break;
+
+        var chosen = planList[bestPlanIdx];
+        var cTb = chosen.teacher ? tBusy[chosen.teacher] : null;
+        var cTd = chosen.teacher ? tDay[chosen.teacher] : null;
+        var cTm = chosen.teacher ? tMask[chosen.teacher] : null;
+        var cRb = chosen.room ? rBusy[chosen.room] : null;
+        var cSd = subDay[bestPlanIdx];
+
+        var bestSid = -1;
+        var bestSlotScore = Infinity;
+
+        for (var sid3 = 0; sid3 < S; sid3++) {
+          if (classBusy[sid3]) continue;
+          if (cTb && cTb[sid3]) continue;
+          if (cRb && cRb[sid3]) continue;
+
+          var sl = slots[sid3];
+          var d3 = sl.dIdx;
+          var sc = cSd[d3] * 28 + classDay[d3] * 2;
+          if (cTd) {
+            sc += cTd[d3] * 3;
+            var run = maxRunFromMask_(cTm[d3] | sl.bit);
+            if (run > maxConsec) sc += (run - maxConsec) * 18;
+            else if (run >= 3) sc += 4;
+          }
+          if (chosen.isActRem) {
+            if (sl.pIdx < morningCutoff) sc += 6;
+          } else if (chosen.isHeavy) {
+            if (sl.pIdx >= morningCutoff) sc += 3;
+          }
+          sc += random() * 3.5;
+
+          if (sc < bestSlotScore) {
+            bestSlotScore = sc;
+            bestSid = sid3;
+          }
+        }
+
+        if (bestSid < 0) break;
+
+        var chosenSlot = slots[bestSid];
+        classBusy[bestSid] = 1;
+        classDay[chosenSlot.dIdx]++;
+        cSd[chosenSlot.dIdx]++;
+        if (cTb) {
+          cTb[bestSid] = 1;
+          cTd[chosenSlot.dIdx]++;
+          cTm[chosenSlot.dIdx] |= chosenSlot.bit;
+        }
+        if (cRb) cRb[bestSid] = 1;
+
+        placed.push({
+          className: cls,
+          day: chosenSlot.day,
+          period: chosenSlot.period,
+          subjectCode: chosen.code,
+          subjectName: chosen.name,
+          teacher: chosen.rawTeacher,
+          room: chosen.rawRoom,
+          category: chosen.meta.category,
+          hasCredit: chosen.meta.hasCredit,
+          evalType: chosen.meta.evalType,
+          isLocked: false
+        });
+        totalScore += bestSlotScore;
+        remCounts[bestPlanIdx]--;
+      }
+
+      var missing = 0;
+      for (var mIdx = 0; mIdx < numPlans; mIdx++) missing += remCounts[mIdx];
       if (missing < bestRemaining || (missing === bestRemaining && totalScore < bestPenalty)) {
-        best = result;
+        bestPlaced = placed;
         bestRemaining = missing;
         bestPenalty = totalScore;
       }
-      if (missing === 0 && attempt >= 10) break;
+      if (missing === 0 && attempt >= 4) break;
     }
 
-    var finalSchedule = best || base;
-    var unplaced = (plans || []).map(function(p) {
-      var placed = finalSchedule.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
-      return { name: p.name, code: p.code, count: Math.max(0, Number(p.weeklyPeriods || 0) - placed) };
-    }).filter(function(r) { return r.count > 0; });
-    return { schedule: finalSchedule, remaining: unplaced };
+    var finalSchedule = bestPlaced ? base.concat(bestPlaced) : base;
+    var placedCountByCode = Object.create(null);
+    for (var fi = 0; fi < finalSchedule.length; fi++) {
+      var fs = finalSchedule[fi];
+      if (fs.className === cls) {
+        placedCountByCode[fs.subjectCode] = (placedCountByCode[fs.subjectCode] || 0) + 1;
+      }
+    }
+    var unplaced = [];
+    (plans || []).forEach(function(p) {
+      var miss = Math.max(0, Number(p.weeklyPeriods || 0) - (placedCountByCode[p.code] || 0));
+      if (miss > 0) unplaced.push({ name: p.name, code: p.code, count: miss });
+    });
+    return { schedule: finalSchedule, remaining: unplaced, elapsedMs: Date.now() - t0 };
   }
 
   function generateAll(schedule, classList, plansMap, config, random) {
+    var t0 = Date.now();
     random = random || Math.random;
-    var targetSet = {};
-    (classList || []).forEach(function(c) { targetSet[c] = true; });
+    var targetSet = Object.create(null);
+    var activeClasses = [];
+    (classList || []).forEach(function(c) {
+      var list = plansMap && plansMap[c] || [];
+      var sum = 0;
+      for (var i = 0; i < list.length; i++) sum += Number(list[i].weeklyPeriods || 0);
+      if (sum > 0) {
+        targetSet[c] = true;
+        activeClasses.push(c);
+      }
+    });
+
     var lockedBase = (schedule || []).filter(function(s) { return !targetSet[s.className] || s.isLocked; });
+    if (!activeClasses.length) {
+      return { schedule: lockedBase, totalMissing: 0, missingByClass: {}, classesTouched: [], elapsedMs: Date.now() - t0 };
+    }
+
     var bestSchedule = null;
     var bestTotalMissing = Infinity;
     var bestMissingByClass = {};
 
     // Count shared-teacher demand per class to schedule most-constrained classes first
-    var teacherClasses = {};
-    (classList || []).forEach(function(cls) {
+    var teacherClasses = Object.create(null);
+    activeClasses.forEach(function(cls) {
       (plansMap[cls] || []).forEach(function(p) {
         var t = clean(p.teacher);
         if (!t || t === '-') return;
-        if (!teacherClasses[t]) teacherClasses[t] = {};
+        if (!teacherClasses[t]) teacherClasses[t] = Object.create(null);
         teacherClasses[t][cls] = true;
       });
     });
+    var classConstraintScore = Object.create(null);
+    activeClasses.forEach(function(cls) {
+      var score = 0;
+      (plansMap[cls] || []).forEach(function(p) {
+        var t = clean(p.teacher);
+        if (t && teacherClasses[t]) score += Object.keys(teacherClasses[t]).length;
+      });
+      classConstraintScore[cls] = score;
+    });
 
-    for (var round = 0; round < 10; round++) {
-      var ordered = (classList || []).slice().sort(function(a, b) {
+    var overallDeadline = t0 + 450;
+    var maxRounds = 4;
+
+    for (var round = 0; round < maxRounds; round++) {
+      if (round > 0 && Date.now() >= overallDeadline) break;
+
+      var ordered = activeClasses.slice().sort(function(a, b) {
         if (round > 0) return random() - 0.5;
-        var scoreA = (plansMap[a] || []).reduce(function(s, p) {
-          var t = clean(p.teacher);
-          return s + (t && teacherClasses[t] ? Object.keys(teacherClasses[t]).length : 0);
-        }, 0);
-        var scoreB = (plansMap[b] || []).reduce(function(s, p) {
-          var t = clean(p.teacher);
-          return s + (t && teacherClasses[t] ? Object.keys(teacherClasses[t]).length : 0);
-        }, 0);
-        return scoreB - scoreA;
+        return (classConstraintScore[b] || 0) - (classConstraintScore[a] || 0);
       });
 
       var working = lockedBase.slice();
@@ -312,11 +589,15 @@ var SchoolSchedule = (function() {
 
       for (var i = 0; i < ordered.length; i++) {
         var cls = ordered[i];
-        var res = generate(working, cls, plansMap[cls] || [], config, random);
+        var clsDeadline = Math.min(overallDeadline, Date.now() + 55);
+        var res = generate(working, cls, plansMap[cls] || [], config, random, {
+          maxAttempts: round === 0 ? 6 : 4,
+          deadlineMs: clsDeadline
+        });
         working = res.schedule;
         if (res.remaining.length) {
           missingByClass[cls] = res.remaining;
-          totalMissing += res.remaining.reduce(function(s, r) { return s + r.count; }, 0);
+          for (var j = 0; j < res.remaining.length; j++) totalMissing += res.remaining[j].count;
         }
       }
 
@@ -332,7 +613,8 @@ var SchoolSchedule = (function() {
       schedule: bestSchedule || lockedBase,
       totalMissing: bestTotalMissing === Infinity ? 0 : bestTotalMissing,
       missingByClass: bestMissingByClass,
-      classesTouched: (classList || []).slice()
+      classesTouched: activeClasses,
+      elapsedMs: Date.now() - t0
     };
   }
 
