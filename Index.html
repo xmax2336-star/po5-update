@@ -199,6 +199,20 @@
         });
       }
 
+      function idbDelete_(storeName, key) {
+        return openDb_().then(function(db) {
+          if (!db) return;
+          return new Promise(function(resolve) {
+            try {
+              var tx = db.transaction(storeName, 'readwrite');
+              tx.objectStore(storeName).delete(key);
+              tx.oncomplete = function() { resolve(); };
+              tx.onerror = function() { resolve(); };
+            } catch (e) { resolve(); }
+          });
+        });
+      }
+
       function idbClear_(storeName) {
         return openDb_().then(function(db) {
           if (!db) return;
@@ -206,6 +220,27 @@
             try {
               var tx = db.transaction(storeName, 'readwrite');
               tx.objectStore(storeName).clear();
+              tx.oncomplete = function() { resolve(); };
+              tx.onerror = function() { resolve(); };
+            } catch (e) { resolve(); }
+          });
+        });
+      }
+
+      function idbClearMetaKeepSession_() {
+        return openDb_().then(function(db) {
+          if (!db) return;
+          return new Promise(function(resolve) {
+            try {
+              var tx = db.transaction('meta', 'readwrite');
+              var store = tx.objectStore('meta');
+              var cursorReq = store.openCursor();
+              cursorReq.onsuccess = function(event) {
+                var cursor = event.target.result;
+                if (!cursor) return;
+                if (cursor.key !== '__po5_active_session__') cursor.delete();
+                cursor.continue();
+              };
               tx.oncomplete = function() { resolve(); };
               tx.onerror = function() { resolve(); };
             } catch (e) { resolve(); }
@@ -300,7 +335,7 @@
             var scopeChanged = rec && rec.v && rec.v !== next;
             if (versionChanged || scopeChanged) {
               ram.clear();
-              return Promise.all([idbClear_('kv'), versionChanged ? idbClear_('meta') : Promise.resolve()]).then(function() {
+              return Promise.all([idbClear_('kv'), versionChanged ? idbClearMetaKeepSession_() : Promise.resolve()]).then(function() {
                 return Promise.all([
                   idbPut_('meta', { k: 'lastUserScope', v: next }),
                   idbPut_('meta', { k: 'appVersion', v: window.PO5_APP_VERSION })
@@ -410,6 +445,18 @@
           if (!scope || !boot) return;
           idbPut_('meta', { k: 'boot:' + scope, v: po5Clone_(boot), t: Date.now() });
         },
+        saveSession: function(sess) {
+          if (!sess || !sess.token) return Promise.resolve();
+          return idbPut_('meta', { k: '__po5_active_session__', v: po5Clone_(sess), t: Date.now() });
+        },
+        loadSession: function() {
+          return idbGet_('meta', '__po5_active_session__').then(function(rec) {
+            return (rec && rec.v && rec.v.token) ? po5Clone_(rec.v) : null;
+          });
+        },
+        clearSession: function() {
+          return idbDelete_('meta', '__po5_active_session__');
+        },
         clearRamOnly: function() {
           ram.clear();
           serverVersions = null;
@@ -422,7 +469,7 @@
           stats.hits = 0;
           stats.misses = 0;
           updateBadge_();
-          return Promise.all([idbClear_('kv'), idbClear_('meta')]);
+          return Promise.all([idbClear_('kv'), idbClearMetaKeepSession_()]);
         },
         getStats: function() { return Object.assign({}, stats); }
       };
@@ -753,7 +800,7 @@
         </label>
         <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 select-none cursor-pointer">
           <input id="po5RememberSession" type="checkbox" checked class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-          <span>จำการเข้าสู่ระบบในเบราว์เซอร์นี้ (ไม่ต้องล็อกอินใหม่เมื่อรีเฟรช)</span>
+          <span>จำการเข้าสู่ระบบในเบราว์เซอร์นี้ (อยู่ได้ 2 ชั่วโมง ไม่ต้องล็อกอินใหม่เมื่อรีเฟรช)</span>
         </label>
       </div>
 
@@ -2110,6 +2157,7 @@ function initAttendanceDaysForm() {
       var targetEl = document.getElementById('page-' + pageName) || document.getElementById(pageName);
       if (targetEl) {
         targetEl.classList.remove('hidden');
+        try { sessionStorage.setItem('po5LastPage', pageName); } catch (e) {}
       } else {
         var dashEl = document.getElementById('page-dashboard');
         if (dashEl) dashEl.classList.remove('hidden');
@@ -2433,9 +2481,170 @@ function initAttendanceDaysForm() {
       endPo5Session_();
     }
 
-    function endPo5Session_() {
+    var PO5_SESSION_TTL_MS_ = 2 * 60 * 60 * 1000; // 2 ชั่วโมง (7,200 วินาที)
+    var PO5_SESS_STORAGE_KEY_ = 'po5SessionV2';
+    var PO5_SESS_LEGACY_KEY_ = 'po5Session';
+    var PO5_WIN_NAME_PREFIX_ = '__PO5_SESS__:';
+    var po5SessionExpiryTimer_ = null;
+
+    function parsePo5StoredSession_(raw) {
+      if (!raw) return null;
+      if (typeof raw === 'object') {
+        return raw.token ? {
+          token: String(raw.token),
+          expiresAt: Number(raw.expiresAt) || 0,
+          remember: raw.remember !== false,
+          savedAt: Number(raw.savedAt) || 0
+        } : null;
+      }
+      var text = String(raw).trim();
+      if (!text) return null;
+      if (text.charAt(0) === '{') {
+        try {
+          var obj = JSON.parse(text);
+          if (obj && obj.token) {
+            return {
+              token: String(obj.token),
+              expiresAt: Number(obj.expiresAt) || 0,
+              remember: obj.remember !== false,
+              savedAt: Number(obj.savedAt) || 0
+            };
+          }
+        } catch (e) {}
+        return null;
+      }
+      return { token: text, expiresAt: 0, remember: true, savedAt: 0 };
+    }
+
+    function savePo5StoredSession_(token, expiresAt, remember) {
+      if (!token) return;
+      var exp = Number(expiresAt) || (Date.now() + PO5_SESSION_TTL_MS_);
+      var payload = { token: String(token), expiresAt: exp, remember: remember !== false, savedAt: Date.now() };
+      var encoded = JSON.stringify(payload);
+      try {
+        sessionStorage.setItem(PO5_SESS_STORAGE_KEY_, encoded);
+        sessionStorage.setItem(PO5_SESS_LEGACY_KEY_, payload.token);
+      } catch (e) {}
+      try { window.name = PO5_WIN_NAME_PREFIX_ + encoded; } catch (e) {}
+      if (payload.remember) {
+        try {
+          localStorage.setItem(PO5_SESS_STORAGE_KEY_, encoded);
+          localStorage.setItem(PO5_SESS_LEGACY_KEY_, payload.token);
+        } catch (e) {}
+        try { if (window.po5ChromeCache && window.po5ChromeCache.saveSession) window.po5ChromeCache.saveSession(payload); } catch (e) {}
+      } else {
+        try {
+          localStorage.removeItem(PO5_SESS_STORAGE_KEY_);
+          localStorage.removeItem(PO5_SESS_LEGACY_KEY_);
+        } catch (e) {}
+        try { if (window.po5ChromeCache && window.po5ChromeCache.clearSession) window.po5ChromeCache.clearSession(); } catch (e) {}
+      }
+    }
+
+    function clearPo5StoredSession_() {
+      try {
+        sessionStorage.removeItem(PO5_SESS_STORAGE_KEY_);
+        sessionStorage.removeItem(PO5_SESS_LEGACY_KEY_);
+        sessionStorage.removeItem('po5LastPage');
+      } catch (e) {}
+      try {
+        localStorage.removeItem(PO5_SESS_STORAGE_KEY_);
+        localStorage.removeItem(PO5_SESS_LEGACY_KEY_);
+      } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.indexOf(PO5_WIN_NAME_PREFIX_) === 0) window.name = '';
+      } catch (e) {}
+      try { if (window.po5ChromeCache && window.po5ChromeCache.clearSession) window.po5ChromeCache.clearSession(); } catch (e) {}
+    }
+
+    function readPo5SyncStoredSession_() {
+      var candidates = [];
+      try { candidates.push(sessionStorage.getItem(PO5_SESS_STORAGE_KEY_)); } catch (e) {}
+      try { candidates.push(localStorage.getItem(PO5_SESS_STORAGE_KEY_)); } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.indexOf(PO5_WIN_NAME_PREFIX_) === 0) {
+          candidates.push(window.name.slice(PO5_WIN_NAME_PREFIX_.length));
+        }
+      } catch (e) {}
+      try { candidates.push(sessionStorage.getItem(PO5_SESS_LEGACY_KEY_)); } catch (e) {}
+      try { candidates.push(localStorage.getItem(PO5_SESS_LEGACY_KEY_)); } catch (e) {}
+      for (var i = 0; i < candidates.length; i++) {
+        var parsed = parsePo5StoredSession_(candidates[i]);
+        if (parsed && parsed.token) return parsed;
+      }
+      return null;
+    }
+
+    function loadPo5StoredSessionAsync_() {
+      var syncSess = readPo5SyncStoredSession_();
+      if (syncSess && syncSess.token) return Promise.resolve(syncSess);
+      if (window.po5ChromeCache && typeof window.po5ChromeCache.loadSession === 'function') {
+        return window.po5ChromeCache.loadSession().then(function(rec) {
+          return parsePo5StoredSession_(rec);
+        }).catch(function() { return null; });
+      }
+      return Promise.resolve(null);
+    }
+
+    function stopPo5SessionExpiryWatcher_() {
+      if (po5SessionExpiryTimer_) {
+        clearInterval(po5SessionExpiryTimer_);
+        po5SessionExpiryTimer_ = null;
+      }
+    }
+
+    function checkPo5SessionExpiryNow_() {
+      if (!window.po5Session || !window.po5Session.token) return false;
+      var exp = Number(window.po5Session.expiresAt || 0);
+      if (!exp || Date.now() < exp) return false;
+      stopPo5SessionExpiryWatcher_();
+      var expiredToken = window.po5Session.token;
+      clearPo5StoredSession_();
+      try {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run.withFailureHandler(function() {}).po5Logout(expiredToken);
+        }
+      } catch (e) {}
+      var msg = 'หมดเวลาเข้าสู่ระบบ (ครบ 2 ชั่วโมง) กรุณาเข้าสู่ระบบใหม่อีกครั้ง';
+      if (typeof window.showEarlyDevelopmentSessionExpiry === 'function' && window.showEarlyDevelopmentSessionExpiry()) return true;
+      if (typeof window.showEarlyBookletSessionExpiry === 'function' && window.showEarlyBookletSessionExpiry()) return true;
+      if (typeof window.showEarlySupportSessionExpiry === 'function' && window.showEarlySupportSessionExpiry()) return true;
+      if (typeof hasUnsavedScoreChanges_ === 'function' && hasUnsavedScoreChanges_()) {
+        alert('หมดเวลาเข้าสู่ระบบ (ครบ 2 ชั่วโมง) กรุณาเก็บคะแนนที่แก้ไว้ก่อนเข้าสู่ระบบอีกครั้ง');
+      } else {
+        endPo5Session_(msg);
+      }
+      return true;
+    }
+
+    function startPo5SessionExpiryWatcher_(expiresAt) {
+      stopPo5SessionExpiryWatcher_();
+      var exp = Number(expiresAt) || (Date.now() + PO5_SESSION_TTL_MS_);
+      if (window.po5Session) window.po5Session.expiresAt = exp;
+      if (Date.now() >= exp) {
+        checkPo5SessionExpiryNow_();
+        return;
+      }
+      po5SessionExpiryTimer_ = setInterval(checkPo5SessionExpiryNow_, 30000);
+    }
+
+    document.addEventListener('visibilitychange', function() {
+      if (!document.hidden) checkPo5SessionExpiryNow_();
+    });
+
+    window.po5SessionClient_ = {
+      TTL_MS: PO5_SESSION_TTL_MS_,
+      save: savePo5StoredSession_,
+      clear: clearPo5StoredSession_,
+      readSync: readPo5SyncStoredSession_,
+      loadAsync: loadPo5StoredSessionAsync_,
+      checkExpiryNow: checkPo5SessionExpiryNow_
+    };
+
+    function endPo5Session_(statusMessage) {
+      stopPo5SessionExpiryWatcher_();
       if (typeof window.resetEarlyReportsPage === 'function') window.resetEarlyReportsPage();
-      window.po5Session = { token: '', user: null };
+      window.po5Session = { token: '', user: null, expiresAt: 0 };
       if (window.po5ChromeCache) window.po5ChromeCache.clearRamOnly();
       po5PendingReads_.forEach(function(entry){clearTimeout(entry.timer);entry.done=true;});
       po5PendingReads_.clear();po5DataEpoch_++;window.po5StudentsDataToken='';
@@ -2450,8 +2659,7 @@ function initAttendanceDaysForm() {
       window.subHomeroomMap = {};
       window.po5SchoolSettingsToken = '';
       document.body.dataset.session = 'locked';
-      try { sessionStorage.removeItem('po5Session'); } catch (error) {}
-      try { localStorage.removeItem('po5Session'); } catch (error) {}
+      clearPo5StoredSession_();
       delete document.body.dataset.role;
       window.globalStudents = [];
       window.globalSubjects = [];
@@ -2460,12 +2668,20 @@ function initAttendanceDaysForm() {
       form.reset();
       var submitBtn = form.querySelector('button[type="submit"]');
       if (submitBtn) submitBtn.disabled = false;
-      document.getElementById('po5LoginStatus').textContent = '';
+      document.getElementById('po5LoginStatus').textContent = statusMessage || '';
       form.elements.username.focus();
     }
 
     function startPo5App_(session, preloadedBootstrap) {
-      window.po5Session = session;
+      var resolvedExpiresAt = Number(session.expiresAt) ||
+        Number(session.user && session.user.sessionExpiresAt) ||
+        (Date.now() + PO5_SESSION_TTL_MS_);
+      window.po5Session = {
+        token: session.token,
+        user: session.user,
+        expiresAt: resolvedExpiresAt
+      };
+      startPo5SessionExpiryWatcher_(resolvedExpiresAt);
       var user = session.user;
       var token = session.token;
       document.body.dataset.session = 'active';
@@ -2514,13 +2730,16 @@ function initAttendanceDaysForm() {
       window.po5ChromeCache.setUser(user).then(function() {
         if (token !== window.po5Session.token) return;
         var initialRoom = user.role === 'ADMIN' ? sidebar.value : (user.assignedClass || (user.scoreRooms && user.scoreRooms[0]) || 'ป.6/1');
+        var lastPage = '';
+        try { lastPage = sessionStorage.getItem('po5LastPage') || ''; } catch (e) {}
         if (preloadedBootstrap) {
           applyBootstrapPayload_(preloadedBootstrap, false);
           if (user.role === 'TEACHER' || user.role === 'SUBJECT_TEACHER') {
             onGlobalClassChange(initialRoom);
-            window.switchMenu('scores');
+            window.switchMenu(lastPage && lastPage !== 'dashboard' ? lastPage : 'scores');
           } else {
             onGlobalClassChange(sidebar.value);
+            if (lastPage && lastPage !== 'dashboard') window.switchMenu(lastPage);
           }
           scheduleIdlePrefetch_(window.globalSchoolSettings.year, window.globalSchoolSettings.term);
           return;
@@ -2574,15 +2793,12 @@ function initAttendanceDaysForm() {
         status.textContent = 'กำลังเข้าสู่ระบบ...';
         var passwordField = form.elements.password;
         var rememberEl = document.getElementById('po5RememberSession');
-        var remember = rememberEl ? !!rememberEl.checked : false;
+        var remember = rememberEl ? !!rememberEl.checked : true;
         google.script.run.withSuccessHandler(function(session) {
           passwordField.value = '';
-          try { sessionStorage.setItem('po5Session', session.token); } catch (error) {}
-          try {
-            if (remember) localStorage.setItem('po5Session', session.token);
-            else localStorage.removeItem('po5Session');
-          } catch (error) {}
-          startPo5App_(session, null);
+          var exp = Number(session.expiresAt) || (Date.now() + PO5_SESSION_TTL_MS_);
+          savePo5StoredSession_(session.token, exp, remember);
+          startPo5App_(Object.assign({}, session, { expiresAt: exp }), null);
         }).withFailureHandler(function(error) {
           login.disabled = false;
           status.textContent = error.message || 'เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่';
@@ -2590,33 +2806,50 @@ function initAttendanceDaysForm() {
           passwordField.select();
         }).po5Login(form.elements.username.value, passwordField.value);
       };
-      var token = '';
-      try { token = sessionStorage.getItem('po5Session') || localStorage.getItem('po5Session') || ''; } catch (error) {}
-      if (!token) {
-        login.disabled = false;
-        return;
-      }
-      status.textContent = 'กำลังกู้คืนเซสชันและข้อมูล...';
-      var restoring = true;
-      function requireLoginAgain() {
-        if (!restoring) return;
-        restoring = false;
-        clearTimeout(restoreTimeout);
-        try { sessionStorage.removeItem('po5Session'); } catch (error) {}
-        try { localStorage.removeItem('po5Session'); } catch (error) {}
-        status.textContent = 'กรุณาเข้าสู่ระบบอีกครั้ง';
-        login.disabled = false;
-        form.elements.username.focus();
-      }
-      var restoreTimeout = setTimeout(requireLoginAgain, 15000);
-      // Single round-trip session verify + bootstrap instead of getSessionUser followed by 5 separate RPCs
-      google.script.run.withSuccessHandler(function(boot) {
-        if (!restoring) return;
-        restoring = false;
-        clearTimeout(restoreTimeout);
-        if (!boot || !boot.user) { requireLoginAgain(); return; }
-        startPo5App_({ token: token, user: boot.user }, boot);
-      }).withFailureHandler(requireLoginAgain).po5Call(token, 'getAppBootstrap', ['', '', false]);
+
+      loadPo5StoredSessionAsync_().then(function(stored) {
+        if (!stored || !stored.token) {
+          login.disabled = false;
+          return;
+        }
+        if (stored.expiresAt && Date.now() >= stored.expiresAt) {
+          clearPo5StoredSession_();
+          status.textContent = 'หมดเวลาเข้าสู่ระบบ (ครบ 2 ชั่วโมง) กรุณาเข้าสู่ระบบใหม่อีกครั้ง';
+          login.disabled = false;
+          form.elements.username.focus();
+          return;
+        }
+        var token = stored.token;
+        status.textContent = 'กำลังกู้คืนเซสชันเดิมอัตโนมัติ...';
+        var restoring = true;
+        function handleRestoreFailure(err) {
+          if (!restoring) return;
+          restoring = false;
+          clearTimeout(restoreTimeout);
+          var errMsg = String(err && err.message || '');
+          var isAuthExpired = errMsg.indexOf('PO5_SESSION_EXPIRED') !== -1 || err === 'EXPIRED';
+          if (isAuthExpired) {
+            clearPo5StoredSession_();
+            status.textContent = 'หมดเวลาเข้าสู่ระบบ (ครบ 2 ชั่วโมง) กรุณาเข้าสู่ระบบอีกครั้ง';
+          } else {
+            status.textContent = 'เชื่อมต่อช้ากว่าปกติ กดรีเฟรชเพื่อกู้คืนเซสชันเดิม หรือเข้าสู่ระบบใหม่';
+          }
+          login.disabled = false;
+          form.elements.username.focus();
+        }
+        var restoreTimeout = setTimeout(function() { handleRestoreFailure(new Error('TIMEOUT')); }, 35000);
+        // Single round-trip session verify + bootstrap (server keeps session persistent for 2 hours)
+        google.script.run.withSuccessHandler(function(boot) {
+          if (!restoring) return;
+          restoring = false;
+          clearTimeout(restoreTimeout);
+          if (!boot || !boot.user) { handleRestoreFailure('EXPIRED'); return; }
+          var serverExp = Number(boot.user.sessionExpiresAt) || stored.expiresAt || (Date.now() + PO5_SESSION_TTL_MS_);
+          if (Date.now() >= serverExp) { handleRestoreFailure('EXPIRED'); return; }
+          savePo5StoredSession_(token, serverExp, stored.remember !== false);
+          startPo5App_({ token: token, expiresAt: serverExp, user: boot.user }, boot);
+        }).withFailureHandler(handleRestoreFailure).po5Call(token, 'getAppBootstrap', ['', '', false]);
+      });
     });
   </script>
 </body>
