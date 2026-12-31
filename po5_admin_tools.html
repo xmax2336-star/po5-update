@@ -273,6 +273,94 @@
   </form>
 </dialog>
 
+<!-- 6. Modal: ส่งออกไฟล์คะแนนเพื่อนำเข้า SchoolMIS (รายชั้น) -->
+<dialog id="po5SchoolMisDialog" class="m-auto w-[min(98vw,1080px)] rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl backdrop:bg-slate-900/50">
+  <div class="space-y-4">
+    <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+      <div>
+        <h2 class="text-base sm:text-lg font-extrabold text-emerald-900 flex items-center gap-2">
+          <i class="fas fa-file-export text-emerald-600"></i>
+          <span>ส่งออกไฟล์คะแนนเพื่อนำเข้า SchoolMIS (รายชั้น)</span>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">จัดรูปแบบตารางตรงตามแม่แบบ SchoolMIS เป๊ะ (#, รหัสนักเรียน, ชื่อ-สกุล, รายวิชา, กิจกรรมพัฒนาผู้เรียน) ไม่ส่งคอลัมน์ส่วนเกิน</p>
+      </div>
+      <button type="button" onclick="document.getElementById('po5SchoolMisDialog').close()" class="rounded-lg px-2.5 py-1 text-slate-400 hover:bg-slate-100 font-bold">✕</button>
+    </div>
+
+    <!-- แถบเลือกปี / ชั้น / รอบคะแนน / รูปแบบค่า -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+      <label class="font-bold text-slate-700">ปีการศึกษา
+        <select id="smisYear" onchange="loadPo5SchoolMisData()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"></select>
+      </label>
+      <label class="font-bold text-slate-700">ชั้นเรียน
+        <select id="smisClass" onchange="loadPo5SchoolMisData()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold"></select>
+      </label>
+      <label class="font-bold text-slate-700">รอบผลการเรียน
+        <select id="smisPeriod" onchange="rebuildPo5SchoolMisPreview()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold">
+          <option value="annual" selected>ปลายปี (รวม 2 เทอม)</option>
+          <option value="term1">ภาคเรียนที่ 1</option>
+          <option value="term2">ภาคเรียนที่ 2</option>
+        </select>
+      </label>
+      <label class="font-bold text-slate-700">ค่าในช่องวิชา
+        <select id="smisValueMode" onchange="rebuildPo5SchoolMisPreview()" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold">
+          <option value="grade" selected>เกรด (0–4 ตาม SchoolMIS)</option>
+          <option value="score">คะแนนเต็ม 100</option>
+        </select>
+      </label>
+      <button type="button" id="smisReloadBtn" onclick="loadPo5SchoolMisData(true)" class="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white shadow-2xs transition">
+        <i class="fas fa-sync-alt mr-1"></i>โหลดข้อมูลล่าสุด
+      </button>
+    </div>
+
+    <!-- ตัวเลือกเสริม: แนบไฟล์แม่แบบจาก SchoolMIS -->
+    <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="space-y-0.5">
+        <div class="font-bold text-indigo-950">📂 โหมดไฟล์แม่แบบจาก SchoolMIS (ไม่บังคับ — แนะนำหากต้องการเติมลงไฟล์ที่ดาวน์โหลดมาจาก SchoolMIS โดยตรง)</div>
+        <div id="smisTemplateStatus" class="text-[11px] text-indigo-700">ตอนนี้ใช้โหมดสร้างไฟล์รายชั้นอัตโนมัติจาก ปพ.5 (หากแนบไฟล์ .csv/.xlsx จาก SchoolMIS ระบบจะยึดหัวคอลัมน์และเกรดปีเก่าเดิมไว้ทั้งหมดแล้วเติมเฉพาะวิชาของชั้นนี้)</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer" title="หากติ๊ก จะเขียนทับช่องที่เคยมีเกรดเดิมในไฟล์แม่แบบด้วยเกรดล่าสุดจาก ปพ.5">
+          <input type="checkbox" id="smisOverwriteExisting" onchange="rebuildPo5SchoolMisPreview()" class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600">
+          <span>เขียนทับเกรดเดิมในแม่แบบ</span>
+        </label>
+        <input type="file" id="smisTemplateFileInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handlePo5SchoolMisTemplateUpload(event)">
+        <button type="button" onclick="document.getElementById('smisTemplateFileInput').click()" class="rounded-lg border border-indigo-300 bg-white hover:bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 transition">
+          <i class="fas fa-upload mr-1"></i>แนบไฟล์แม่แบบ SchoolMIS
+        </button>
+        <button type="button" id="smisClearTemplateBtn" onclick="clearPo5SchoolMisTemplate()" class="hidden rounded-lg border border-rose-200 bg-white hover:bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 transition">
+          ✕ ล้างแม่แบบ
+        </button>
+      </div>
+    </div>
+
+    <!-- สถานะและแถบสรุป -->
+    <div id="smisSummaryBar" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <span id="smisStatusText" class="font-bold text-slate-700">เลือกปีและชั้นเรียนเพื่อเตรียมข้อมูล...</span>
+      <span id="smisFilenamePreview" class="font-mono text-[11px] bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-lg"></span>
+    </div>
+
+    <!-- ตารางพรีวิวเหมือน Excel -->
+    <div id="smisPreviewWrap" class="max-h-[46vh] overflow-auto rounded-xl border border-slate-300 bg-white shadow-inner">
+      <div class="p-8 text-center text-xs text-slate-400">กำลังโหลดข้อมูลรายวิชาและผลการเรียน...</div>
+    </div>
+
+    <!-- ปุ่มดาวน์โหลด -->
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+      <span class="text-[11px] text-slate-500">💡 ไฟล์ CSV บันทึกเป็นรหัสอักขระ <strong>UTF-8 (ไม่มี BOM)</strong> ตรงตามรูปแบบต้นฉบับของ SchoolMIS พร้อมกด Browse นำเข้าได้ทันที</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="document.getElementById('po5SchoolMisDialog').close()" class="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">ปิด</button>
+        <button type="button" id="smisDownloadXlsxBtn" onclick="downloadPo5SchoolMisFile('xlsx')" disabled class="rounded-xl border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-4 py-2 text-xs font-extrabold text-emerald-800 disabled:opacity-40 transition">
+          <i class="fas fa-file-excel mr-1"></i>ดาวน์โหลด Excel (.xlsx)
+        </button>
+        <button type="button" id="smisDownloadCsvBtn" onclick="downloadPo5SchoolMisFile('csv')" disabled class="rounded-xl bg-emerald-600 hover:bg-emerald-700 px-5 py-2 text-xs font-extrabold text-white shadow-xs disabled:opacity-40 transition">
+          <i class="fas fa-download mr-1"></i>ดาวน์โหลด CSV เข้า SchoolMIS
+        </button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <!-- ========================================================================= -->
 <!-- Template A: แท็บ 3 — รหัสผ่าน & ล็อกชื่อโรงเรียน / License (แบบโปรแกรมพัสดุ) -->
 <!-- ========================================================================= -->
@@ -1770,4 +1858,584 @@
       document.addEventListener('DOMContentLoaded', attachObserver_);
     }
   })();
+
+  // =========================================================================
+  // ระบบส่งออกไฟล์คะแนนเข้า SchoolMIS (CSV / Excel ตรงตามตาราง SchoolMIS เป๊ะ)
+  // =========================================================================
+  window.Po5SchoolMisExporter = (function() {
+    function parseClassParts_(className) {
+      var clean = String(className || 'ป.6/1').replace(/\s*\(.*?\)\s*/g, '').trim();
+      var m = clean.match(/^ป\.?(\d+)(?:\/(\d+))?/);
+      return {
+        raw: clean,
+        gradeNum: m ? m[1] : '6',
+        roomNum: (m && m[2]) ? m[2] : '1'
+      };
+    }
+
+    function formatClassFilename(className, ext) {
+      var p = parseClassParts_(className);
+      var suffix = ext === 'xlsx' ? '.xlsx' : '.csv';
+      return 'คะแนน_ชั้นประถมศึกษาปีที่ ' + p.gradeNum + '  ห้อง ' + p.roomNum + suffix;
+    }
+
+    function formatShortThaiName(student) {
+      var raw = String((student && student.fullName) || '').trim();
+      if (!raw && student) {
+        raw = [student.prefix || '', student.firstName || '', student.lastName ? (' ' + student.lastName) : ''].join('').trim();
+      }
+      raw = raw.replace(/\s+/g, ' ').trim();
+      raw = raw.replace(/^เด็กชาย\s*/i, 'ด.ช.').replace(/^เด็กหญิง\s*/i, 'ด.ญ.');
+      raw = raw.replace(/^ด\.ช\.\s+/, 'ด.ช.').replace(/^ด\.ญ\.\s+/, 'ด.ญ.');
+      return raw;
+    }
+
+    function normNameKey_(name) {
+      return String(name || '')
+        .replace(/^(?:เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นาย|นางสาว|น\.ส\.|นาง)\s*/i, '')
+        .replace(/\s+/g, '')
+        .trim();
+    }
+
+    function normIdKey_(id) {
+      var s = String(id || '').trim().replace(/\s+/g, '');
+      return s.replace(/^0+(?=\d)/, '');
+    }
+
+    function calcGradeFromScore_(score) {
+      var sc = parseFloat(score);
+      if (isNaN(sc)) return '';
+      if (sc >= 80) return '4';
+      if (sc >= 75) return '3.5';
+      if (sc >= 70) return '3';
+      if (sc >= 65) return '2.5';
+      if (sc >= 60) return '2';
+      if (sc >= 55) return '1.5';
+      if (sc >= 50) return '1';
+      return '0';
+    }
+
+    function normalizeGradeValue(raw) {
+      if (raw === undefined || raw === null) return '';
+      var s = String(raw).trim();
+      if (!s || s === '-') return '';
+      if (/^(?:ร|มส|ผ|มผ)$/i.test(s)) return s;
+      var num = parseFloat(s);
+      if (isNaN(num)) return s;
+      if (Math.abs(num - Math.round(num)) < 0.001) return String(Math.round(num));
+      return String(num);
+    }
+
+    function getStudentSubjectCell_(gradeEntry, period, valueMode) {
+      if (!gradeEntry || typeof gradeEntry !== 'object') return '';
+      var t1 = parseFloat(gradeEntry.t1Total);
+      var t2 = parseFloat(gradeEntry.t2Total);
+      var ann = parseFloat(gradeEntry.score);
+      var hasT1 = !isNaN(t1) && (t1 > 0 || parseFloat(gradeEntry.t1Mid) > 0 || parseFloat(gradeEntry.t1Final) > 0);
+      var hasT2 = !isNaN(t2) && (t2 > 0 || parseFloat(gradeEntry.t2Mid) > 0 || parseFloat(gradeEntry.t2Final) > 0);
+      var hasAnn = !isNaN(ann) && ann > 0;
+      var rawGrade = normalizeGradeValue(gradeEntry.grade);
+
+      if (period === 'term1') {
+        if (!hasT1) return '';
+        return valueMode === 'score' ? String(Math.round(t1 * 100) / 100) : calcGradeFromScore_(t1);
+      }
+      if (period === 'term2') {
+        if (!hasT2) return '';
+        return valueMode === 'score' ? String(Math.round(t2 * 100) / 100) : calcGradeFromScore_(t2);
+      }
+      // Annual (รวม 2 เทอม — default)
+      if (!hasAnn && !hasT1 && !hasT2 && !rawGrade) return '';
+      if (valueMode === 'score') {
+        return hasAnn ? String(Math.round(ann * 100) / 100) : '';
+      }
+      return rawGrade || (hasAnn ? calcGradeFromScore_(ann) : '');
+    }
+
+    function getActivityFieldFromHeader_(header) {
+      var h = String(header || '').trim();
+      var code = h.split(/\s+/)[0] || '';
+      if (!/^ก\d/i.test(code) && !/แนะแนว|ลูกเสือ|เนตรนารี|ยุวกาชาด|ชุมนุม|ชมรม|เพื่อสังคม|สาธารณประโยชน์/.test(h)) {
+        return null;
+      }
+      var gradeMatch = code.match(/^ก1([1-6])\d+/i);
+      var headerGrade = gradeMatch ? gradeMatch[1] : '';
+      if (/แนะแนว/.test(h) || /^ก1[1-6]901$/i.test(code)) return { field: 'guidance', gradeNum: headerGrade };
+      if (/ลูกเสือ|เนตรนารี|ยุวกาชาด/.test(h) || /^ก1[1-6]902$/i.test(code)) return { field: 'scout', gradeNum: headerGrade };
+      if (/เพื่อสังคม|สาธารณประโยชน์/.test(h) || /^ก1[1-6]904$/i.test(code)) return { field: 'social', gradeNum: headerGrade };
+      if (/ชุมนุม|ชมรม/.test(h) || /^ก1[1-6](?:903|401)$/i.test(code)) return { field: 'clubStatus', gradeNum: headerGrade };
+      return null;
+    }
+
+    function normalizeActivityValue_(val) {
+      var s = String(val || '').trim();
+      if (!s || s === '-') return '';
+      if (s === 'ผ่าน' || s === 'ผ') return 'ผ';
+      if (s === 'ไม่ผ่าน' || s === 'มผ') return 'มผ';
+      return s;
+    }
+
+    function parseCsvRows(text) {
+      var src = String(text || '').replace(/^\uFEFF/, '');
+      var rows = [];
+      var row = [];
+      var cell = '';
+      var inQuotes = false;
+      for (var i = 0; i < src.length; i++) {
+        var ch = src[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (src[i + 1] === '"') { cell += '"'; i++; }
+            else { inQuotes = false; }
+          } else {
+            cell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cell);
+            cell = '';
+          } else if (ch === '\r') {
+            if (src[i + 1] === '\n') i++;
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = '';
+          } else if (ch === '\n') {
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell);
+        rows.push(row);
+      }
+      // Trim trailing empty rows
+      while (rows.length && rows[rows.length - 1].every(function(c) { return String(c || '').trim() === ''; })) {
+        rows.pop();
+      }
+      return rows;
+    }
+
+    function escapeCsvCell_(val) {
+      var s = String(val == null ? '' : val);
+      if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    }
+
+    function serializeCsvRows(headers, rows) {
+      var all = [headers].concat(rows || []);
+      return all.map(function(r) {
+        return r.map(escapeCsvCell_).join(',');
+      }).join('\n');
+    }
+
+    function getActivePrimaryStudents_(bundle) {
+      var list = Array.isArray(bundle && bundle.students) ? bundle.students : [];
+      return list.filter(function(s) { return s && !s.isMoved; }).slice().sort(function(a, b) {
+        var na = parseInt(a.number || a.no, 10) || 9999;
+        var nb = parseInt(b.number || b.no, 10) || 9999;
+        return na - nb || String(a.studentId || '').localeCompare(String(b.studentId || ''), 'th', { numeric: true });
+      });
+    }
+
+    function buildStandaloneMatrix(bundle, opts) {
+      opts = opts || {};
+      var period = opts.period || 'annual';
+      var valueMode = opts.valueMode || 'grade';
+      var className = opts.className || 'ป.6/1';
+      var p = parseClassParts_(className);
+      var g = p.gradeNum;
+
+      var students = getActivePrimaryStudents_(bundle);
+      var subjects = (Array.isArray(bundle && bundle.subjects) ? bundle.subjects : []).filter(function(sub) {
+        if (!sub || !sub.code) return false;
+        var code = String(sub.code).trim();
+        // Exclude synthetic activity/remedial schedule codes so only real academic subjects go in academic section
+        return !/^ACT-/i.test(code) && !/^REM-/i.test(code);
+      });
+      var gradesMap = (bundle && bundle.studentGradesMap) || {};
+      var actRecords = (bundle && bundle.actRecords) || {};
+      var actCfg = (bundle && bundle.actConfig) || {};
+      var clubHeaderLabel = (actCfg && actCfg.clubName) ? ('ชุมนุม ' + String(actCfg.clubName).trim()) : 'กิจกรรมชุมนุม';
+
+      var actCols = [
+        { header: 'ก1' + g + '901 แนะแนว ' + g, field: 'guidance' },
+        { header: 'ก1' + g + '902 ลูกเสือ-เนตรนารี ' + g, field: 'scout' },
+        { header: 'ก1' + g + '904 กิจกรรมเพื่อสังคมและสาธารณประโยชน์', field: 'social' },
+        { header: 'ก1' + g + '401 ' + clubHeaderLabel, field: 'clubStatus' }
+      ];
+
+      var headers = ['#', 'รหัสนักเรียน', 'ชื่อ-สกุล']
+        .concat(subjects.map(function(sub) {
+          var code = String(sub.code || '').trim();
+          var name = String(sub.name || '').trim();
+          return name ? (code + ' ' + name) : code;
+        }))
+        .concat(actCols.map(function(a) { return a.header; }));
+
+      var filledCells = 0;
+      var rows = students.map(function(std, idx) {
+        var sid = String(std.studentId || '').trim();
+        var sGrades = gradesMap[sid] || {};
+        var sAct = actRecords[sid] || {};
+        var row = [
+          String(std.number || std.no || (idx + 1)),
+          sid,
+          formatShortThaiName(std)
+        ];
+        subjects.forEach(function(sub) {
+          var val = getStudentSubjectCell_(sGrades[String(sub.code).trim()], period, valueMode);
+          if (val !== '') filledCells++;
+          row.push(val);
+        });
+        actCols.forEach(function(a) {
+          var val = normalizeActivityValue_(sAct[a.field]);
+          if (val !== '') filledCells++;
+          row.push(val);
+        });
+        return row;
+      });
+
+      return {
+        mode: 'standalone',
+        headers: headers,
+        rows: rows,
+        filledMask: null,
+        stats: {
+          studentCount: students.length,
+          matchedStudents: students.length,
+          subjectCount: subjects.length,
+          activityCount: actCols.length,
+          matchedColumns: subjects.length + actCols.length,
+          filledCells: filledCells
+        }
+      };
+    }
+
+    function fillTemplateMatrix(templateRows, bundle, opts) {
+      opts = opts || {};
+      var period = opts.period || 'annual';
+      var valueMode = opts.valueMode || 'grade';
+      var overwrite = !!opts.overwrite;
+      var className = opts.className || 'ป.6/1';
+      var g = parseClassParts_(className).gradeNum;
+
+      if (!Array.isArray(templateRows) || !templateRows.length) {
+        throw new Error('ไฟล์แม่แบบว่างเปล่า');
+      }
+      var headers = templateRows[0].map(function(h) { return String(h == null ? '' : h).trim(); });
+      var colCount = headers.length;
+      if (colCount < 3) throw new Error('ไฟล์แม่แบบต้องมีอย่างน้อย 3 คอลัมน์ (#, รหัสนักเรียน, ชื่อ-สกุล)');
+
+      // Build lookup maps for students and subjects from PO5 bundle
+      var students = getActivePrimaryStudents_(bundle);
+      var byId = Object.create(null);
+      var byName = Object.create(null);
+      students.forEach(function(st) {
+        var idK = normIdKey_(st.studentId);
+        if (idK) byId[idK] = st;
+        var nmK = normNameKey_(formatShortThaiName(st));
+        if (nmK) byName[nmK] = st;
+      });
+
+      var subjects = Array.isArray(bundle && bundle.subjects) ? bundle.subjects : [];
+      var subjectCodeSet = Object.create(null);
+      subjects.forEach(function(sub) {
+        if (sub && sub.code) subjectCodeSet[String(sub.code).trim().toUpperCase()] = String(sub.code).trim();
+      });
+
+      // Classify each template column (>= 3)
+      var colMatchers = [];
+      var matchedColCount = 0;
+      for (var c = 3; c < colCount; c++) {
+        var h = headers[c];
+        var leadCode = (h.split(/\s+/)[0] || '').trim();
+        var leadUpper = leadCode.toUpperCase();
+        if (leadUpper && subjectCodeSet[leadUpper]) {
+          colMatchers[c] = { kind: 'subject', code: subjectCodeSet[leadUpper] };
+          matchedColCount++;
+        } else {
+          var actInfo = getActivityFieldFromHeader_(h);
+          if (actInfo && (!actInfo.gradeNum || actInfo.gradeNum === g)) {
+            colMatchers[c] = { kind: 'activity', field: actInfo.field };
+            matchedColCount++;
+          } else {
+            colMatchers[c] = null;
+          }
+        }
+      }
+
+      var gradesMap = (bundle && bundle.studentGradesMap) || {};
+      var actRecords = (bundle && bundle.actRecords) || {};
+      var outRows = [];
+      var filledMask = [];
+      var matchedStudents = 0;
+      var filledCells = 0;
+
+      for (var r = 1; r < templateRows.length; r++) {
+        var srcRow = templateRows[r] || [];
+        // Preserve exact row width up to colCount (pad short rows like row 4 cleanly if we fill any cell)
+        var outRow = new Array(colCount);
+        var maskRow = new Array(colCount);
+        for (var ci = 0; ci < colCount; ci++) {
+          outRow[ci] = srcRow[ci] !== undefined && srcRow[ci] !== null ? String(srcRow[ci]) : '';
+          maskRow[ci] = false;
+        }
+        var rowId = normIdKey_(outRow[1]);
+        var rowNm = normNameKey_(outRow[2]);
+        var student = (rowId && byId[rowId]) || (rowNm && byName[rowNm]) || null;
+        if (student) {
+          matchedStudents++;
+          var sid = String(student.studentId || '').trim();
+          var sGrades = gradesMap[sid] || {};
+          var sAct = actRecords[sid] || {};
+          for (var c2 = 3; c2 < colCount; c2++) {
+            var matcher = colMatchers[c2];
+            if (!matcher) continue;
+            var existing = String(outRow[c2] || '').trim();
+            if (existing !== '' && !overwrite) continue;
+            var newVal = matcher.kind === 'subject'
+              ? getStudentSubjectCell_(sGrades[matcher.code], period, valueMode)
+              : normalizeActivityValue_(sAct[matcher.field]);
+            if (newVal !== '') {
+              outRow[c2] = newVal;
+              maskRow[c2] = true;
+              filledCells++;
+            }
+          }
+        }
+        outRows.push(outRow);
+        filledMask.push(maskRow);
+      }
+
+      return {
+        mode: 'template',
+        headers: headers,
+        rows: outRows,
+        filledMask: filledMask,
+        stats: {
+          studentCount: outRows.length,
+          matchedStudents: matchedStudents,
+          subjectCount: subjects.length,
+          activityCount: 4,
+          matchedColumns: matchedColCount,
+          filledCells: filledCells
+        }
+      };
+    }
+
+    return {
+      formatClassFilename: formatClassFilename,
+      formatShortThaiName: formatShortThaiName,
+      normalizeGradeValue: normalizeGradeValue,
+      parseCsvRows: parseCsvRows,
+      serializeCsvRows: serializeCsvRows,
+      buildStandaloneMatrix: buildStandaloneMatrix,
+      fillTemplateMatrix: fillTemplateMatrix
+    };
+  })();
+
+  var po5SmisState_ = {
+    bundle: null,
+    templateRows: null,
+    templateFileName: '',
+    lastResult: null,
+    loading: false
+  };
+
+  window.openPo5SchoolMisExportModal = function() {
+    var dlg = document.getElementById('po5SchoolMisDialog');
+    if (!dlg) return;
+    var yrSel = document.getElementById('smisYear');
+    var clsSel = document.getElementById('smisClass');
+    var curYear = String((window.globalSchoolSettings && window.globalSchoolSettings.year) || '2569');
+    var years = Array.from(new Set([curYear].concat(window.po5ArchivedYears || [], [String(Number(curYear) - 1)]))).filter(Boolean).sort().reverse();
+    yrSel.innerHTML = years.map(function(y) { return '<option value="' + po5EscapeHtml_(y) + '">' + po5EscapeHtml_(y) + '</option>'; }).join('');
+    yrSel.value = curYear;
+
+    var user = window.po5Session && window.po5Session.user;
+    var rooms = (user && user.role === 'TEACHER' && user.assignedClass)
+      ? [user.assignedClass]
+      : (typeof window.getPrimaryClassRooms === 'function' ? window.getPrimaryClassRooms() : ['ป.1/1', 'ป.2/1', 'ป.3/1', 'ป.4/1', 'ป.5/1', 'ป.6/1']);
+    clsSel.innerHTML = rooms.map(function(r) { return '<option value="' + po5EscapeHtml_(r) + '">' + po5EscapeHtml_(r) + '</option>'; }).join('');
+    if (window.currentClass && rooms.indexOf(window.currentClass) >= 0) clsSel.value = window.currentClass;
+
+    dlg.showModal();
+    window.loadPo5SchoolMisData(false);
+  };
+
+  window.loadPo5SchoolMisData = function(force) {
+    var yr = document.getElementById('smisYear').value;
+    var cls = document.getElementById('smisClass').value;
+    var st = document.getElementById('smisStatusText');
+    var wrap = document.getElementById('smisPreviewWrap');
+    var btnCsv = document.getElementById('smisDownloadCsvBtn');
+    var btnXlsx = document.getElementById('smisDownloadXlsxBtn');
+    if (btnCsv) btnCsv.disabled = true;
+    if (btnXlsx) btnXlsx.disabled = true;
+    po5SmisState_.loading = true;
+    st.textContent = '⏳ กำลังโหลดรายชื่อ ผลการเรียน และกิจกรรมพัฒนาผู้เรียน ชั้น ' + cls + ' ปีการศึกษา ' + yr + '...';
+    wrap.innerHTML = '<div class="p-8 text-center text-xs text-slate-500"><i class="fas fa-spinner fa-spin mr-1.5 text-emerald-600"></i>กำลังดึงข้อมูลจาก ปพ.5...</div>';
+
+    var term = String((window.globalSchoolSettings && window.globalSchoolSettings.term) || '2');
+    var client = force ? window.po5RunFresh : window.po5Run;
+    client.withSuccessHandler(function(bundle) {
+      po5SmisState_.loading = false;
+      if (!bundle || bundle.status === 'error') {
+        st.textContent = '❌ โหลดข้อมูลไม่สำเร็จ: ' + (bundle && bundle.message || 'ไม่ทราบสาเหตุ');
+        wrap.innerHTML = '<div class="p-6 text-center text-xs text-rose-600 font-bold">โหลดข้อมูลไม่สำเร็จ กรุณากดโหลดข้อมูลล่าสุดอีกครั้ง</div>';
+        return;
+      }
+      po5SmisState_.bundle = bundle;
+      window.rebuildPo5SchoolMisPreview();
+    }).withFailureHandler(function(err) {
+      po5SmisState_.loading = false;
+      st.textContent = '❌ ' + (err && err.message || 'โหลดข้อมูลไม่สำเร็จ');
+      wrap.innerHTML = '<div class="p-6 text-center text-xs text-rose-600 font-bold">' + po5EscapeHtml_(err && err.message || 'โหลดข้อมูลไม่สำเร็จ') + '</div>';
+    }).getPo5MasterData(yr, term, cls, true);
+  };
+
+  window.handlePo5SchoolMisTemplateUpload = function(ev) {
+    var file = ev.target && ev.target.files && ev.target.files[0];
+    if (!file) return;
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        var rows = [];
+        if (ext === 'csv') {
+          var buf = new Uint8Array(e.target.result);
+          var text = new TextDecoder('utf-8').decode(buf);
+          if (text.indexOf('\uFFFD') >= 0) {
+            try { text = new TextDecoder('windows-874').decode(buf); } catch (decErr) {}
+          }
+          rows = window.Po5SchoolMisExporter.parseCsvRows(text);
+        } else if (typeof XLSX !== 'undefined') {
+          var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          var ws = wb.Sheets[wb.SheetNames[0]];
+          rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        } else {
+          throw new Error('ไม่รองรับไฟล์สกุลนี้ กรุณาใช้ไฟล์ .csv หรือ .xlsx');
+        }
+        if (!rows || !rows.length) throw new Error('ไม่พบข้อมูลในไฟล์แม่แบบ');
+        po5SmisState_.templateRows = rows;
+        po5SmisState_.templateFileName = file.name.replace(/\.(xlsx|xls)$/i, '.csv');
+        document.getElementById('smisClearTemplateBtn').classList.remove('hidden');
+        document.getElementById('smisTemplateStatus').innerHTML =
+          '<span class="font-bold text-emerald-800">✅ แนบแม่แบบแล้ว: ' + po5EscapeHtml_(file.name) + ' (' + (rows.length - 1) + ' แถว • ' + rows[0].length + ' คอลัมน์)</span>';
+        window.rebuildPo5SchoolMisPreview();
+      } catch (err) {
+        alert('อ่านไฟล์แม่แบบไม่สำเร็จ: ' + (err && err.message || err));
+      } finally {
+        ev.target.value = '';
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
+  window.clearPo5SchoolMisTemplate = function() {
+    po5SmisState_.templateRows = null;
+    po5SmisState_.templateFileName = '';
+    document.getElementById('smisClearTemplateBtn').classList.add('hidden');
+    document.getElementById('smisTemplateStatus').textContent = 'ตอนนี้ใช้โหมดสร้างไฟล์รายชั้นอัตโนมัติจาก ปพ.5 (หากแนบไฟล์ .csv/.xlsx จาก SchoolMIS ระบบจะยึดหัวคอลัมน์และเกรดปีเก่าเดิมไว้ทั้งหมดแล้วเติมเฉพาะวิชาของชั้นนี้)';
+    window.rebuildPo5SchoolMisPreview();
+  };
+
+  window.rebuildPo5SchoolMisPreview = function() {
+    var bundle = po5SmisState_.bundle;
+    if (!bundle) return;
+    var cls = document.getElementById('smisClass').value;
+    var period = document.getElementById('smisPeriod').value;
+    var valueMode = document.getElementById('smisValueMode').value;
+    var overwrite = !!document.getElementById('smisOverwriteExisting').checked;
+
+    var res = po5SmisState_.templateRows
+      ? window.Po5SchoolMisExporter.fillTemplateMatrix(po5SmisState_.templateRows, bundle, { className: cls, period: period, valueMode: valueMode, overwrite: overwrite })
+      : window.Po5SchoolMisExporter.buildStandaloneMatrix(bundle, { className: cls, period: period, valueMode: valueMode });
+    po5SmisState_.lastResult = res;
+
+    var fname = po5SmisState_.templateFileName || window.Po5SchoolMisExporter.formatClassFilename(cls, 'csv');
+    document.getElementById('smisFilenamePreview').textContent = '📄 ' + fname;
+
+    var st = document.getElementById('smisStatusText');
+    if (res.mode === 'template') {
+      st.innerHTML = '✅ <strong>โหมดเติมลงแม่แบบ SchoolMIS</strong> • จับคู่นักเรียน <strong>' + res.stats.matchedStudents + '/' + res.stats.studentCount +
+        '</strong> คน • ตรงกับคอลัมน์วิชา/กิจกรรม <strong>' + res.stats.matchedColumns + '</strong> คอลัมน์ • เติมค่าใหม่ <strong>' + res.stats.filledCells + '</strong> ช่อง';
+    } else {
+      st.innerHTML = '✅ พร้อมส่งออกชั้น <strong>' + po5EscapeHtml_(cls) + '</strong> • นักเรียน <strong>' + res.stats.studentCount +
+        '</strong> คน • รายวิชา <strong>' + res.stats.subjectCount + '</strong> วิชา + กิจกรรม <strong>' + res.stats.activityCount +
+        '</strong> ด้าน • มีข้อมูลแล้ว <strong>' + res.stats.filledCells + '</strong> ช่อง';
+    }
+
+    var btnCsv = document.getElementById('smisDownloadCsvBtn');
+    var btnXlsx = document.getElementById('smisDownloadXlsxBtn');
+    var hasRows = res.rows.length > 0;
+    if (btnCsv) btnCsv.disabled = !hasRows;
+    if (btnXlsx) btnXlsx.disabled = !hasRows;
+
+    var wrap = document.getElementById('smisPreviewWrap');
+    if (!hasRows) {
+      wrap.innerHTML = '<div class="p-8 text-center text-xs text-amber-700 font-bold">ไม่พบรายชื่อนักเรียนในชั้น ' + po5EscapeHtml_(cls) + '</div>';
+      return;
+    }
+
+    var html = '<table class="w-max min-w-full border-collapse text-[11px]">' +
+      '<thead class="sticky top-0 z-10 bg-slate-100 text-slate-800"><tr>' +
+      res.headers.map(function(h, ci) {
+        var stickyCls = ci === 0 ? 'sticky left-0 z-20 bg-slate-100 w-9' : (ci === 1 ? 'sticky left-9 z-20 bg-slate-100 w-20' : (ci === 2 ? 'sticky left-[116px] z-20 bg-slate-100 min-w-[155px] text-left' : 'max-w-[120px]'));
+        return '<th class="border border-slate-300 px-2 py-2 font-bold whitespace-nowrap ' + stickyCls + '" title="' + po5EscapeHtml_(h) + '">' + po5EscapeHtml_(h) + '</th>';
+      }).join('') +
+      '</tr></thead><tbody>' +
+      res.rows.map(function(row, ri) {
+        var mask = res.filledMask ? res.filledMask[ri] : null;
+        return '<tr class="hover:bg-slate-50">' +
+          row.map(function(val, ci) {
+            var isNew = mask && mask[ci];
+            var baseCls = ci === 0 ? 'sticky left-0 bg-white text-center font-semibold'
+              : (ci === 1 ? 'sticky left-9 bg-white text-center font-mono'
+              : (ci === 2 ? 'sticky left-[116px] bg-white text-left font-semibold whitespace-nowrap'
+              : ('text-center ' + (isNew ? 'bg-emerald-50 text-emerald-900 font-extrabold' : (val ? 'text-slate-800 font-semibold' : 'text-slate-300')))));
+            return '<td class="border border-slate-200 px-2 py-1.5 ' + baseCls + '">' + po5EscapeHtml_(val) + '</td>';
+          }).join('') +
+        '</tr>';
+      }).join('') +
+      '</tbody></table>';
+    wrap.innerHTML = html;
+  };
+
+  window.downloadPo5SchoolMisFile = function(format) {
+    var res = po5SmisState_.lastResult;
+    if (!res || !res.rows.length) return alert('ยังไม่มีข้อมูลสำหรับดาวน์โหลดครับ');
+    var cls = document.getElementById('smisClass').value;
+    if (format === 'xlsx') {
+      if (typeof XLSX === 'undefined') return alert('กำลังโหลดตัวสร้างไฟล์ Excel กรุณาลองอีกครั้งในสักครู่');
+      var aoa = [res.headers].concat(res.rows);
+      var ws = XLSX.utils.aoa_to_sheet(aoa);
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'คะแนน');
+      var xName = (po5SmisState_.templateFileName ? po5SmisState_.templateFileName.replace(/\.csv$/i, '.xlsx') : window.Po5SchoolMisExporter.formatClassFilename(cls, 'xlsx'));
+      XLSX.writeFile(wb, xName);
+      return;
+    }
+    var csvText = window.Po5SchoolMisExporter.serializeCsvRows(res.headers, res.rows);
+    var cName = po5SmisState_.templateFileName || window.Po5SchoolMisExporter.formatClassFilename(cls, 'csv');
+    var blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = cName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function() {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 300);
+  };
 </script>
