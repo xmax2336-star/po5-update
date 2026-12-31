@@ -1,0 +1,1269 @@
+<script>
+  var schConfig = SchoolSchedule.defaultConfig();
+  var SCH_PERIODS = SchoolSchedule.periods(schConfig);
+  var schSourceSubjects = [];
+  var schSubjectSheetName = '';
+  var schPlans = {};
+  var schHomeroom = {};
+  var schSchool = {};
+  var schRevision = 0;
+  var schLoadedKey = '';
+  var schLoaded = false;
+  var schLoading = false;
+  var schSaving = false;
+  var schLoadId = 0;
+  var schDirtyClasses = {};
+  var schConfigDirty = false;
+  var schSelectedCode = '';
+  var schSlotTarget = null;
+  var schBulkTeacherValue = '';
+
+  function schEscape(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function schElement(id) { return document.getElementById(id); }
+  function schClass() { return schElement('schClassFilter') ? schElement('schClassFilter').value : 'ป.6/1'; }
+  function schKey() { return schElement('schYearSelect').value + '|' + schElement('schTermSelect').value; }
+  function schReady() {
+    if (!schLoaded || schLoading || schLoadedKey !== schKey()) {
+      alert('กรุณารอโหลดตารางให้เสร็จก่อนครับ');
+      return false;
+    }
+    return true;
+  }
+  function schStatus(message, error) {
+    var el = schElement('schSaveStatus');
+    if (!el) return;
+    el.textContent = message;
+    el.style.color = error ? '#b91c1c' : '#475569';
+  }
+  function schSyncDirtySaveButton_() {
+    var dirtyList = Object.keys(schDirtyClasses);
+    var btn = schElement('btnSaveAllDirtySch');
+    if (!btn) return;
+    btn.classList.toggle('hidden', dirtyList.length < 2);
+    btn.innerHTML = '<i class="fas fa-cloud-upload-alt mr-1"></i>บันทึกทุกห้องที่แก้ (' + dirtyList.length + ' ห้อง)';
+  }
+  function schMarkDirty(cls) {
+    schDirtyClasses[cls || schClass()] = true;
+    schSyncDirtySaveButton_();
+    schStatus('ยังไม่บันทึก: ' + Object.keys(schDirtyClasses).join(', ') + (schConfigDirty ? ' • มีการแก้เวลาเรียน' : ''));
+  }
+  function schInvalidate() {
+    var el = schElement('schCheckResults');
+    if (el) el.innerHTML = 'แก้ไขข้อมูลแล้ว กรุณากด "ตรวจตาราง" เพื่อตรวจสอบความถูกต้อง';
+  }
+
+  function initSchedulePage() {
+    var today = schElement('subDate');
+    if (today && !today.value) {
+      var date = new Date();
+      today.value = date.getFullYear() + '-' + ('0' + (date.getMonth() + 1)).slice(-2) + '-' + ('0' + date.getDate()).slice(-2);
+      autoDetectDayOfWeekFromDate();
+    }
+    if (!schLoaded && !schLoading) loadScheduleMasterData(false);
+    else {
+      populateScheduleFilters();
+      renderScheduleGrid();
+      if (schViewMode === 'workload') renderWorkloadTab();
+    }
+  }
+
+  function getAllScheduleClasses_() {
+    var sel = schElement('schClassFilter');
+    if (!sel) return [];
+    return Array.from(sel.options).map(function(o) { return o.value; }).filter(Boolean);
+  }
+
+  function populateScheduleFilters() {
+    var classes = ['อ.2/1', 'อ.3/1'].concat(window.getPrimaryClassRooms ? window.getPrimaryClassRooms() : ['ป.1/1', 'ป.2/1', 'ป.3/1', 'ป.4/1', 'ป.5/1', 'ป.6/1']);
+    schSourceSubjects.forEach(function(s) {
+      var key = schNormalizeClass_(s.classLevel);
+      if (/^[อปม]\.\d+(\/\d+)?$/.test(key)) {
+        if (key.indexOf('/') < 0) key += '/1';
+        if (classes.indexOf(key) < 0) classes.push(key);
+      }
+    });
+    globalMasterSchedule.forEach(function(s) { if (s.className && classes.indexOf(s.className) < 0) classes.push(s.className); });
+    Object.keys(schPlans).forEach(function(cls) { if (cls && classes.indexOf(cls) < 0) classes.push(cls); });
+
+    var selected = (schElement('schClassFilter') && schElement('schClassFilter').value) ||
+      (schElement('globalClassSelect') && schElement('globalClassSelect').value) || 'ป.6/1';
+    if (schElement('schClassFilter')) {
+      schElement('schClassFilter').innerHTML = classes.map(function(c) {
+        return '<option value="' + schEscape(c) + '">' + schEscape(c) + '</option>';
+      }).join('');
+      if (classes.indexOf(selected) >= 0) schElement('schClassFilter').value = selected;
+    }
+
+    var teachers = new Set(globalTeachersList || []);
+    (window.globalSubjects || []).concat(globalMasterSchedule).forEach(function(s) {
+      if (s && s.teacher && s.teacher !== '-') teachers.add(SchoolSchedule.clean(s.teacher));
+    });
+    Object.values(schHomeroom || {}).forEach(function(t) { if (t && t !== '-') teachers.add(SchoolSchedule.clean(t)); });
+    Object.values(schPlans || {}).forEach(function(plans) {
+      (plans || []).forEach(function(p) { if (p && p.teacher && p.teacher !== '-') teachers.add(SchoolSchedule.clean(p.teacher)); });
+    });
+    globalTeachersList = Array.from(teachers).filter(function(t) { return t && t !== '-'; }).sort(function(a, b) {
+      return a.localeCompare(b, 'th');
+    });
+
+    ['schTeacherFilter', 'subAbsentTeacher', 'subTargetTeacher', 'swapTargetTeacher'].forEach(function(id) {
+      var select = schElement(id);
+      if (!select) return;
+      var prev = select.value;
+      select.innerHTML = '<option value="">-- เลือกครูผู้สอน --</option>' +
+        globalTeachersList.map(function(t) { return '<option value="' + schEscape(t) + '">' + schEscape(t) + '</option>'; }).join('');
+      if (globalTeachersList.indexOf(prev) >= 0) select.value = prev;
+    });
+  }
+
+  function loadScheduleMasterData(showAlert) {
+    if (schSaving) { alert('กำลังบันทึก กรุณารอให้เสร็จก่อนโหลดใหม่ครับ'); return; }
+    if (Object.keys(schDirtyClasses).length || schConfigDirty) {
+      if (!confirm('มีฉบับร่างที่ยังไม่บันทึก โหลดใหม่จะทิ้งการแก้ไขเหล่านี้ ต้องการโหลดใหม่หรือไม่?')) {
+        if (schLoadedKey) {
+          var old = schLoadedKey.split('|');
+          schElement('schYearSelect').value = old[0];
+          schElement('schTermSelect').value = old[1];
+        }
+        return;
+      }
+    }
+    var key = schKey(), id = ++schLoadId;
+    schLoading = true;
+    schStatus('กำลังโหลดตารางและรายวิชา...');
+    callServerSafe_('getMasterScheduleData', key.split('|'), function(res) {
+      if (id !== schLoadId) return;
+      try {
+        if (!res || res.status !== 'success' || !Array.isArray(res.schedule)) throw new Error('รูปแบบข้อมูลตารางไม่ถูกต้อง');
+        schConfig = Object.assign(SchoolSchedule.defaultConfig(), res.periodConfig || {});
+        SCH_PERIODS = SchoolSchedule.periods(schConfig);
+        if (schElement('schWlMin')) schElement('schWlMin').value = schConfig.workloadMin || 18;
+        if (schElement('schWlMax')) schElement('schWlMax').value = schConfig.workloadMax || 25;
+        if (schElement('schWlConsec')) schElement('schWlConsec').value = schConfig.maxConsecutive || 4;
+
+        globalMasterSchedule = res.schedule;
+        schSourceSubjects = res.subjects || [];
+        schSubjectSheetName = res.subjectSheetName || '';
+        window.globalSubjects = schSourceSubjects;
+        globalTeachersList = res.allTeachers || [];
+        schPlans = res.plans || {};
+        schHomeroom = res.homeroom || {};
+        schSchool = res.school || {};
+        schRevision = Number(res.revision) || 0;
+        schDirtyClasses = {};
+        schConfigDirty = false;
+        schLoaded = true;
+        schLoading = false;
+        schLoadedKey = key;
+        schSelectedCode = '';
+        schSyncDirtySaveButton_();
+
+        populateScheduleFilters();
+        getAllScheduleClasses_().forEach(function(cls) { getSubjectsForClass_(cls); });
+
+        // Enrich saved slots with plan metadata (category, hasCredit, evalType, teacher)
+        globalMasterSchedule.forEach(function(slot) {
+          var p = getSubjectsForClass_(slot.className).find(function(x) {
+            return x.code === slot.subjectCode || x.name === slot.subjectName;
+          });
+          if (p) {
+            slot.subjectCode = p.code;
+            slot.subjectName = p.name;
+            if (!slot.teacher || slot.teacher === '-') slot.teacher = p.teacher;
+          }
+          var meta = SchoolSchedule.classifyPlan(p || slot);
+          slot.category = meta.category;
+          slot.hasCredit = meta.hasCredit;
+          slot.evalType = meta.evalType;
+        });
+
+        schStatus('โหลดข้อมูลแล้ว • ชีตรายวิชา: ' + (schSubjectSheetName || 'ไม่พบชีต') + ' (' + schSourceSubjects.length + ' รายการ) • ฉบับที่ ' + schRevision);
+        schInvalidate();
+        renderScheduleGrid();
+        if (schViewMode === 'workload') renderWorkloadTab();
+        if (schViewMode === 'substitute') { fetchTeacherScheduleForDay(); loadSubstituteRecordsList(); }
+        if (showAlert) alert('โหลดตารางล่าสุดเรียบร้อยแล้วครับ');
+      } catch (error) {
+        schLoading = false; schLoaded = false;
+        schStatus('โหลดไม่สำเร็จ: ' + error.message, true);
+      }
+    }, function(error) {
+      if (id !== schLoadId) return;
+      schLoading = false; schLoaded = false;
+      schStatus('โหลดไม่สำเร็จ: ' + error.message + ' กดโหลดล่าสุดเพื่อลองอีกครั้ง', true);
+    });
+  }
+
+  function schNormalizeClass_(value) {
+    var text = String(value || '')
+      .replace(/[๐-๙]/g, function(ch) { return String(ch.charCodeAt(0) - 3664); })
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\(|\)/g, '').trim();
+    text = text.replace(/ชั้น/g, '')
+      .replace(/ประถม(?:ศึกษา)?(?:ปีที่)?/g, 'ป.')
+      .replace(/มัธยม(?:ศึกษา)?(?:ปีที่)?/g, 'ม.')
+      .replace(/อนุบาล(?:ปีที่)?/g, 'อ.');
+    text = text.replace(/ห้อง(?:ที่)?\s*(\d+)/g, '/$1').replace(/\s+/g, '').replace(/^([อปม])\.*/, '$1.');
+    return text;
+  }
+
+  function schSourceForClass_(cls) {
+    var key = schNormalizeClass_(cls), grade = key.split('/')[0];
+    var exact = schSourceSubjects.filter(function(s) { return schNormalizeClass_(s.classLevel) === key; });
+    var gradeOnly = schSourceSubjects.filter(function(s) { return schNormalizeClass_(s.classLevel) === grade; });
+    var common = schSourceSubjects.filter(function(s) {
+      return ['ทุกชั้น', 'ทุกระดับชั้น', 'all'].indexOf(String(s.classLevel || '').trim().toLowerCase()) >= 0;
+    });
+    var fallback = schSourceSubjects.filter(function(s) {
+      var level = schNormalizeClass_(s.classLevel);
+      if (key !== grade + '/1') return level === grade + '/1';
+      return !exact.length && !gradeOnly.length && level.split('/')[0] === grade;
+    });
+    var seen = {};
+    return exact.concat(gradeOnly, common, fallback).filter(function(subject) {
+      var code = String(subject.code || '').trim();
+      if (!code || seen[code]) return false;
+      seen[code] = true;
+      return true;
+    });
+  }
+
+  function getSubjectsForClass_(cls) {
+    var grade = schNormalizeClass_(cls).split('/')[0];
+    var saved = schPlans[cls] || [];
+    var source = schSourceForClass_(cls);
+    var seen = {};
+    var hrDefault = schHomeroom[cls] || schHomeroom[grade] || '-';
+
+    var list = source.map(function(subject) {
+      var code = String(subject.code).trim();
+      var existing = saved.find(function(p) { return p.code === code; });
+      seen[code] = true;
+      var meta = SchoolSchedule.classifyPlan(existing || subject);
+      if (existing) {
+        return Object.assign({}, existing, {
+          credit: subject.credit || existing.credit || (meta.hasCredit ? '' : '-'),
+          type: subject.type || existing.type || meta.label,
+          category: meta.category,
+          hasCredit: meta.hasCredit,
+          evalType: meta.evalType
+        });
+      }
+      return {
+        code: code,
+        name: subject.name,
+        weeklyPeriods: Math.max(0, Math.round((parseFloat(subject.hours) || 0) * 60 / (schConfig.weeks * schConfig.minutes))),
+        teacher: (subject.teacher && subject.teacher !== '-') ? subject.teacher : hrDefault,
+        room: subject.room || '',
+        credit: meta.hasCredit ? (subject.credit || '') : '-',
+        type: subject.type || meta.label,
+        category: meta.category,
+        hasCredit: meta.hasCredit,
+        evalType: meta.evalType
+      };
+    });
+
+    saved.forEach(function(p) {
+      if (!seen[p.code]) {
+        var meta = SchoolSchedule.classifyPlan(p);
+        list.push(Object.assign({}, p, {
+          category: meta.category,
+          hasCredit: meta.hasCredit,
+          evalType: meta.evalType,
+          credit: meta.hasCredit ? (p.credit || '') : '-'
+        }));
+        seen[p.code] = true;
+      }
+    });
+
+    SchoolSchedule.SPECIAL_CATALOG.forEach(function(act) {
+      var exists = list.some(function(plan) {
+        return plan.code === act.code || act.aliases.some(function(alias) { return String(plan.name).indexOf(alias) >= 0; });
+      });
+      if (!exists) {
+        list.push({
+          code: act.code,
+          name: act.name,
+          weeklyPeriods: act.weeklyPeriods,
+          teacher: hrDefault,
+          room: '',
+          credit: '-',
+          type: act.category === 'REMEDIAL' ? 'ซ่อมเสริม' : 'กิจกรรมพัฒนาผู้เรียน',
+          category: act.category,
+          hasCredit: false,
+          evalType: 'PASS_FAIL'
+        });
+      }
+    });
+
+    schPlans[cls] = list;
+    return list;
+  }
+
+  function switchSchTab(mode) {
+    ['class', 'teacher', 'workload', 'substitute'].forEach(function(name) {
+      var btn = schElement('tabBtn_' + name);
+      if (btn) btn.className = 'sch-tab-btn ' + (name === mode ? 'active' : 'inactive');
+    });
+    schViewMode = mode;
+    if (schElement('schTabContent_master')) schElement('schTabContent_master').classList.toggle('hidden', mode !== 'class' && mode !== 'teacher');
+    if (schElement('schTabContent_workload')) schElement('schTabContent_workload').classList.toggle('hidden', mode !== 'workload');
+    if (schElement('schTabContent_substitute')) schElement('schTabContent_substitute').classList.toggle('hidden', mode !== 'substitute');
+
+    if (mode === 'substitute') {
+      populateScheduleFilters();
+      loadSubstituteRecordsList();
+      fetchTeacherScheduleForDay();
+      return;
+    }
+    if (mode === 'workload') {
+      renderWorkloadTab();
+      return;
+    }
+    if (schElement('schClassFilter')) schElement('schClassFilter').classList.toggle('hidden', mode !== 'class');
+    if (schElement('schTeacherFilter')) schElement('schTeacherFilter').classList.toggle('hidden', mode !== 'teacher');
+    if (schElement('schLeftPaletteBox')) schElement('schLeftPaletteBox').classList.toggle('hidden', mode !== 'class');
+    renderScheduleGrid();
+  }
+
+  function jumpToTeacherSchedule(teacherName) {
+    if (schElement('schTeacherFilter')) schElement('schTeacherFilter').value = teacherName;
+    switchSchTab('teacher');
+  }
+
+  function renderPlanSummaryBar_(cls, plans) {
+    var bar = schElement('schPlanSummaryBar');
+    if (!bar) return;
+    var capacity = SCH_PERIODS.filter(function(p) { return !p.isLunch; }).length * SCH_DAYS.length;
+    if (schViewMode === 'teacher') {
+      var t = schElement('schTeacherFilter') ? schElement('schTeacherFilter').value : '';
+      if (!t) { bar.innerHTML = '<span class="text-slate-500">เลือกชื่อครูเพื่อดูตารางสอนและสรุปภาระงาน</span>'; return; }
+      var wl = SchoolSchedule.analyzeWorkload(globalMasterSchedule, [t], schPlans, schConfig);
+      var row = wl.rows[0] || { academic: 0, activity: 0, remedial: 0, total: 0, freePeriods: capacity, maxConsecutive: 0 };
+      bar.innerHTML =
+        '<span class="rounded-full bg-indigo-100 text-indigo-900 px-2.5 py-0.5 font-extrabold">รวมสอน ' + row.total + ' คาบ/สัปดาห์</span>' +
+        '<span class="rounded-full bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 font-bold">วิชาการ ' + row.academic + '</span>' +
+        '<span class="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 px-2 py-0.5 font-bold">กิจกรรมฯ (ผ/มผ) ' + row.activity + '</span>' +
+        '<span class="rounded-full bg-orange-50 border border-orange-200 text-orange-900 px-2 py-0.5 font-bold">ซ่อมเสริม (ผ/มผ) ' + row.remedial + '</span>' +
+        '<span class="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 font-bold">คาบว่าง ' + row.freePeriods + ' คาบ</span>';
+      return;
+    }
+    var acadP = 0, actP = 0, remP = 0;
+    (plans || []).forEach(function(p) {
+      var w = Number(p.weeklyPeriods || 0);
+      var meta = SchoolSchedule.classifyPlan(p);
+      if (meta.category === 'REMEDIAL') remP += w;
+      else if (meta.category === 'ACTIVITY') actP += w;
+      else acadP += w;
+    });
+    var totalP = acadP + actP + remP;
+    var placed = globalMasterSchedule.filter(function(s) { return s.className === cls; }).length;
+    var lockedCnt = globalMasterSchedule.filter(function(s) { return s.className === cls && s.isLocked; }).length;
+    var diffCls = totalP === capacity ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900';
+    bar.innerHTML =
+      '<span class="rounded-full ' + diffCls + ' px-2.5 py-0.5 font-extrabold">แผน ' + totalP + '/' + capacity + ' คาบ (ลงแล้ว ' + placed + ')</span>' +
+      '<span class="rounded-full bg-sky-50 border border-sky-200 text-sky-900 px-2 py-0.5 font-bold">วิชาการ ' + acadP + '</span>' +
+      '<span class="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 px-2 py-0.5 font-bold">กิจกรรมฯ (ผ/มผ) ' + actP + '</span>' +
+      '<span class="rounded-full bg-orange-50 border border-orange-200 text-orange-900 px-2 py-0.5 font-bold">ซ่อมเสริม (ผ/มผ) ' + remP + '</span>' +
+      '<span class="rounded-full bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 font-bold">🔒 ล็อก ' + lockedCnt + ' คาบ</span>';
+  }
+
+  function renderPaletteCard_(cls, p, i) {
+    var meta = SchoolSchedule.classifyPlan(p);
+    var used = globalMasterSchedule.filter(function(s) { return s.className === cls && s.subjectCode === p.code; }).length;
+    var done = used >= Number(p.weeklyPeriods || 0);
+    var catCls = meta.category === 'REMEDIAL' ? 'sch-card-remedial' : (meta.category === 'ACTIVITY' ? 'sch-card-activity' : '');
+    var badgeHtml = meta.category === 'REMEDIAL'
+      ? '<span class="sch-badge sch-badge-rem">ไม่มีหน่วยกิต • ผ/มผ</span>'
+      : (meta.category === 'ACTIVITY' ? '<span class="sch-badge sch-badge-act">ไม่มีหน่วยกิต • ผ/มผ</span>' : '');
+    return '<button type="button" draggable="' + (!done) + '" ondragstart="onSchDragStart(event,' + i + ')" ' +
+      'onclick="schSelectSubject(' + i + ')" class="sch-card w-full ' + catCls + ' ' + (schSelectedCode === p.code ? 'sch-selected' : '') + '" ' +
+      (done ? 'disabled' : '') + '>' +
+      '<div class="flex items-center justify-between gap-1 w-full">' +
+        '<strong class="text-slate-900 truncate">' + schEscape(p.name) + '</strong>' +
+        '<span class="text-[10px] font-extrabold shrink-0 ' + (done ? 'text-emerald-700' : 'text-indigo-700') + '">' + used + '/' + p.weeklyPeriods + '</span>' +
+      '</div>' +
+      '<small class="text-slate-500 text-[10.5px]">' + schEscape(p.teacher || '-') + (p.room ? ' • ' + schEscape(p.room) : '') + '</small>' +
+      badgeHtml +
+    '</button>';
+  }
+
+  function renderScheduleGrid() {
+    if (!schLoaded) return;
+    var cls = schClass();
+    var teacher = schElement('schTeacherFilter') ? schElement('schTeacherFilter').value : '';
+    var plans = getSubjectsForClass_(cls);
+    renderPlanSummaryBar_(cls, plans);
+
+    // Left Palette grouped by Academic / Activity / Remedial
+    var box = schElement('schUnassignedBox');
+    if (box) {
+      var groups = { ACADEMIC: [], ACTIVITY: [], REMEDIAL: [] };
+      plans.forEach(function(p, i) {
+        var meta = SchoolSchedule.classifyPlan(p);
+        groups[meta.category].push({ p: p, i: i });
+      });
+      var palHtml = schSourceForClass_(cls).length ? '' : '<p class="p-2 text-xs text-amber-800 bg-amber-50 rounded-lg border border-amber-200">ยังไม่พบรายวิชาในฐานข้อมูลสำหรับ ' + schEscape(cls) + ' กรุณาตรวจในเมนูรายวิชาแล้วกดโหลดล่าสุด</p>';
+      if (groups.ACADEMIC.length) {
+        palHtml += '<div class="sch-palette-group bg-sky-50 text-sky-900 border border-sky-200"><span>📘 รายวิชาเรียน (คิดหน่วยกิต)</span><span>' + groups.ACADEMIC.length + ' วิชา</span></div>';
+        palHtml += groups.ACADEMIC.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+      }
+      if (groups.ACTIVITY.length) {
+        palHtml += '<div class="sch-palette-group bg-emerald-50 text-emerald-900 border border-emerald-200"><span>🟢 กิจกรรมพัฒนาผู้เรียน (ผ/มผ)</span><span>' + groups.ACTIVITY.length + ' รายการ</span></div>';
+        palHtml += groups.ACTIVITY.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+      }
+      if (groups.REMEDIAL.length) {
+        palHtml += '<div class="sch-palette-group bg-orange-50 text-orange-900 border border-orange-200"><span>🟠 ซ่อมเสริม (ไม่มีหน่วยกิต • ผ/มผ)</span><span>' + groups.REMEDIAL.length + ' รายการ</span></div>';
+        palHtml += groups.REMEDIAL.map(function(x) { return renderPaletteCard_(cls, x.p, x.i); }).join('');
+      }
+      box.innerHTML = palHtml;
+    }
+
+    var yr = schElement('schYearSelect').value;
+    var tm = schElement('schTermSelect').value;
+    var html = '<div class="sch-print-heading"><strong>' + schEscape(schSchool.schoolName || '') + '</strong>' +
+      '<h2>' + (schViewMode === 'class' ? 'ตารางเรียน ' + schEscape(cls) : 'ตารางสอน ' + schEscape(teacher || 'กรุณาเลือกครูผู้สอน')) + '</h2>' +
+      '<div class="text-xs text-slate-600">ปีการศึกษา ' + schEscape(yr) + ' ภาคเรียนที่ ' + schEscape(tm) +
+      (schViewMode === 'class' && schHomeroom[cls] ? ' • ครูประจำชั้น: ' + schEscape(schHomeroom[cls]) : '') + '</div></div>';
+
+    html += '<table class="sch-grid"><thead><tr><th class="w-20">วัน / คาบ</th>';
+    SCH_PERIODS.forEach(function(p) {
+      html += '<th>' + (p.isLunch ? 'พักกลางวัน' : 'คาบ ' + schEscape(p.p)) + '<br><small class="font-normal text-slate-500">' + schEscape(p.time) + '</small></th>';
+    });
+    html += '</tr></thead><tbody>';
+
+    SCH_DAYS.forEach(function(day, di) {
+      html += '<tr><th class="' + day.color + '">' + day.label + '</th>';
+      SCH_PERIODS.forEach(function(p) {
+        if (p.isLunch) { html += '<td class="sch-lunch">พักกลางวัน</td>'; return; }
+        var matches = globalMasterSchedule.map(function(slot, i) { return { slot: slot, index: i }; }).filter(function(x) {
+          return x.slot.day === day.key && String(x.slot.period) === p.p &&
+            (schViewMode === 'class' ? x.slot.className === cls : x.slot.teacher === teacher);
+        });
+        html += '<td class="sch-cell-drop" ondragover="schAllowDrop(event)" ondragleave="schDragLeave(event)" ' +
+          'ondrop="onSchDropSlot(event,' + di + ',\'' + p.p + '\')" onclick="schClickCell(' + di + ',\'' + p.p + '\')">';
+        if (!matches.length) {
+          html += '<span class="no-print text-slate-400 text-[10.5px]">' + (schViewMode === 'class' ? '+ แตะเพื่อวางวิชา' : 'ว่าง') + '</span>';
+        }
+        matches.forEach(function(x) {
+          var slot = x.slot;
+          var meta = SchoolSchedule.classifyPlan(slot);
+          var catCls = slot.isLocked ? 'locked-card' : (meta.category === 'REMEDIAL' ? 'sch-card-remedial' : (meta.category === 'ACTIVITY' ? 'sch-card-activity' : ''));
+          var badge = meta.category === 'REMEDIAL'
+            ? '<span class="sch-badge sch-badge-rem">ซ่อมเสริม • ผ/มผ</span>'
+            : (meta.category === 'ACTIVITY' ? '<span class="sch-badge sch-badge-act">ผ/มผ</span>' : '');
+          html += '<div class="sch-card ' + catCls + '">' +
+            '<strong class="text-slate-900 leading-tight">' + schEscape(slot.subjectName) + '</strong>' +
+            '<small class="text-slate-600 leading-tight">' + schEscape(schViewMode === 'class' ? slot.teacher : slot.className) +
+            (slot.room ? ' • ' + schEscape(slot.room) : '') + '</small>' +
+            badge +
+            (schViewMode === 'class'
+              ? '<div class="no-print flex items-center gap-1.5 mt-1 pt-0.5 border-t border-slate-200/70 text-[10.5px]">' +
+                  '<button type="button" onclick="event.stopPropagation();toggleLockSchSlot(' + x.index + ')" title="ล็อก/ปลดล็อกคาบ (คาบที่ล็อกจะไม่ถูกย้ายเมื่อจัดอัตโนมัติ)" class="hover:scale-110">' + (slot.isLocked ? '🔒' : '🔓') + '</button>' +
+                  '<button type="button" onclick="event.stopPropagation();schEditSlot(' + x.index + ')" class="text-indigo-700 font-bold hover:underline">แก้ไข</button>' +
+                  '<button type="button" onclick="event.stopPropagation();removeSchSlot(' + x.index + ')" class="ml-auto text-rose-600 font-bold hover:underline" title="ลบออกจากคาบนี้">✕</button>' +
+                '</div>'
+              : '') +
+          '</div>';
+        });
+        html += '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    schElement('schGridContainer').innerHTML = html;
+  }
+
+  function schSelectSubject(index) {
+    var plan = getSubjectsForClass_(schClass())[index];
+    if (!plan) return;
+    schSelectedCode = (schSelectedCode === plan.code) ? '' : plan.code;
+    renderScheduleGrid();
+  }
+  function onSchDragStart(event, index) {
+    var plan = getSubjectsForClass_(schClass())[index];
+    if (plan) event.dataTransfer.setData('text/plain', plan.code);
+  }
+  function schAllowDrop(event) { event.preventDefault(); event.currentTarget.classList.add('drag-over'); }
+  function schDragLeave(event) { event.currentTarget.classList.remove('drag-over'); }
+  function onSchDropSlot(event, dayIndex, period) {
+    event.preventDefault();
+    event.currentTarget.classList.remove('drag-over');
+    if (schViewMode !== 'class') return;
+    var code = event.dataTransfer.getData('text/plain');
+    if (code) schPlaceSubject(code, dayIndex, period);
+  }
+  function schClickCell(dayIndex, period) {
+    if (schViewMode !== 'class' || !schReady()) return;
+    if (schSelectedCode) {
+      if (schPlaceSubject(schSelectedCode, dayIndex, period)) schSelectedCode = '';
+    } else {
+      schEditSlot(-1, dayIndex, period);
+    }
+  }
+
+  function schPlaceSubject(code, dayIndex, period, custom) {
+    if (!schReady()) return false;
+    var cls = schClass(), day = SCH_DAYS[dayIndex].key;
+    var plan = getSubjectsForClass_(cls).find(function(p) { return p.code === code; });
+    if (!plan) return false;
+    var meta = SchoolSchedule.classifyPlan(plan);
+    var slot = {
+      className: cls,
+      day: day,
+      period: String(period),
+      subjectCode: plan.code,
+      subjectName: plan.name,
+      teacher: (custom && custom.teacher) || plan.teacher || '-',
+      room: (custom && custom.room !== undefined) ? custom.room : (plan.room || ''),
+      category: meta.category,
+      hasCredit: meta.hasCredit,
+      evalType: meta.evalType,
+      isLocked: (custom && custom.isLocked !== undefined) ? !!custom.isLocked : true
+    };
+    var others = globalMasterSchedule.filter(function(s) {
+      return !(s.className === cls && s.day === day && String(s.period) === String(period));
+    });
+    var hits = SchoolSchedule.conflicts(others, slot, schConfig);
+    if (hits.length) {
+      alert('ลงคาบนี้ไม่ได้: ชนกับ ' + hits[0].className + ' (' + hits[0].subjectName + ' • ครู ' + hits[0].teacher + ')');
+      return false;
+    }
+    others.push(slot);
+    globalMasterSchedule = others;
+    schMarkDirty(cls);
+    schInvalidate();
+    renderScheduleGrid();
+    return true;
+  }
+
+  function toggleLockSchSlot(index) {
+    if (!schReady() || !globalMasterSchedule[index]) return;
+    globalMasterSchedule[index].isLocked = !globalMasterSchedule[index].isLocked;
+    schMarkDirty(globalMasterSchedule[index].className);
+    renderScheduleGrid();
+  }
+  function removeSchSlot(index) {
+    if (!schReady() || !globalMasterSchedule[index]) return;
+    var cls = globalMasterSchedule[index].className;
+    globalMasterSchedule.splice(index, 1);
+    schMarkDirty(cls);
+    schInvalidate();
+    renderScheduleGrid();
+  }
+  function clearUnlockedSchedule() {
+    if (!schReady() || schViewMode !== 'class') return;
+    if (!confirm('ล้างเฉพาะคาบที่ไม่ได้ล็อกของ ' + schClass() + ' ใช่หรือไม่? (คาบที่มี 🔒 จะคงอยู่เหมือนเดิม)')) return;
+    globalMasterSchedule = globalMasterSchedule.filter(function(s) { return s.className !== schClass() || s.isLocked; });
+    schMarkDirty(schClass());
+    schInvalidate();
+    renderScheduleGrid();
+  }
+
+  function autoGenerateSchedule() {
+    if (!schReady() || schViewMode !== 'class') return;
+    var cls = schClass();
+    var result = SchoolSchedule.generate(globalMasterSchedule, cls, getSubjectsForClass_(cls), schConfig);
+    globalMasterSchedule = result.schedule;
+    schMarkDirty(cls);
+    schInvalidate();
+    renderScheduleGrid();
+    schCheck();
+    if (result.remaining.length) {
+      alert('จัดตาราง ' + cls + ' เสร็จแล้ว แต่ยังลงไม่ครบ: ' +
+        result.remaining.map(function(r) { return r.name + ' ' + r.count + ' คาบ'; }).join(', ') +
+        '\nกรุณาตรวจครูผู้สอน ห้องพิเศษ หรือปรับจำนวนคาบในแผนให้พอดีครับ');
+    } else {
+      alert('✅ จัดตารางอัตโนมัติ ' + cls + ' ครบทุกคาบเรียบร้อย (คงคาบล็อก 🔒 ไว้ทั้งหมด) กด "บันทึกห้องนี้" เพื่อยืนยันครับ');
+    }
+  }
+
+  function autoGenerateAllClasses() {
+    if (!schReady()) return;
+    var allClasses = getAllScheduleClasses_().filter(function(c) {
+      return getSubjectsForClass_(c).reduce(function(sum, p) { return sum + Number(p.weeklyPeriods || 0); }, 0) > 0;
+    });
+    if (!allClasses.length) return alert('ยังไม่พบแผนรายวิชาของห้องเรียน');
+    if (!confirm('ต้องการจัดตารางอัตโนมัติพร้อมกันทั้งโรงเรียน (' + allClasses.length + ' ห้อง) ใช่หรือไม่?\n• คาบที่ล็อกไว้ 🔒 ในทุกห้องจะไม่ถูกเคลื่อนย้าย\n• ระบบจะเกลี่ยไม่ให้ครูและห้องพิเศษชนกันทั้งโรงเรียน')) return;
+
+    var plansMap = {};
+    allClasses.forEach(function(c) { plansMap[c] = getSubjectsForClass_(c); });
+    var res = SchoolSchedule.generateAll(globalMasterSchedule, allClasses, plansMap, schConfig);
+    globalMasterSchedule = res.schedule;
+    allClasses.forEach(function(c) { schDirtyClasses[c] = true; });
+    schSyncDirtySaveButton_();
+    schStatus('จัดอัตโนมัติทั้งโรงเรียนแล้ว (ยังไม่บันทึก ' + Object.keys(schDirtyClasses).length + ' ห้อง) — กด "บันทึกทุกห้องที่แก้"');
+    schInvalidate();
+    renderScheduleGrid();
+    var issues = schCheck(allClasses);
+    var msg = '✅ จัดตารางอัตโนมัติทั้งโรงเรียน ' + allClasses.length + ' ห้องเรียบร้อย!';
+    if (res.totalMissing > 0) {
+      msg += '\n⚠️ ยังมี ' + res.totalMissing + ' คาบที่ลงไม่ได้เนื่องจากติดครูชนหรือแผนคาบเกิน:\n' +
+        Object.keys(res.missingByClass).map(function(c) {
+          return '- ' + c + ': ' + res.missingByClass[c].map(function(r) { return r.name + ' (' + r.count + ')'; }).join(', ');
+        }).join('\n');
+    }
+    msg += '\n\nกดปุ่ม "บันทึกทุกห้องที่แก้" สีเขียวด้านบนเพื่อบันทึกลง Google Sheets ได้เลยครับ';
+    alert(msg);
+  }
+
+  function schCheck(customClasses) {
+    if (!schReady()) return [];
+    var classes = customClasses || (schViewMode === 'class'
+      ? [schClass()]
+      : Array.from(new Set(globalMasterSchedule.filter(function(s) {
+          return s.teacher === (schElement('schTeacherFilter') ? schElement('schTeacherFilter').value : '');
+        }).map(function(s) { return s.className; }))));
+    var issues = SchoolSchedule.check(globalMasterSchedule, schPlans, schConfig, classes);
+    var el = schElement('schCheckResults');
+    if (el) {
+      if (el.closest('details')) el.closest('details').open = issues.length > 0;
+      var fatalCnt = issues.filter(function(i) { return !i.warning; }).length;
+      var warnCnt = issues.filter(function(i) { return i.warning; }).length;
+      el.innerHTML = '<strong class="' + (fatalCnt ? 'text-rose-700' : 'text-emerald-700') + '">' +
+        (issues.length ? ('พบปัญหาชนเวลา ' + fatalCnt + ' จุด • คำเตือน ' + warnCnt + ' จุด') : '✅ ผ่านการตรวจสอบ ไม่มีคาบชนเวลาและครบตามแผน!') +
+        '</strong>' +
+        issues.map(function(issue) {
+          return '<div class="' + (issue.warning ? 'sch-warning' : 'sch-error') + '">' +
+            (issue.warning ? '⚠️ ' : '❌ ') +
+            schEscape(issue.className + ' ' + issue.day + (issue.period ? ' คาบ ' + issue.period : '') + ': ' + issue.message) +
+          '</div>';
+        }).join('');
+    }
+    return issues;
+  }
+
+  function saveScheduleToBackend() {
+    if (!schReady() || schSaving) return;
+    if (schViewMode !== 'class') return alert('กรุณาเปิดมุมมอง "ตารางเรียน (ชั้น)" ของห้องที่ต้องการบันทึกครับ');
+    var cls = schClass(), key = schLoadedKey;
+    var payload = {
+      year: schElement('schYearSelect').value,
+      term: schElement('schTermSelect').value,
+      className: cls,
+      revision: schRevision,
+      slots: globalMasterSchedule.filter(function(s) { return s.className === cls; }),
+      plans: getSubjectsForClass_(cls),
+      periodConfig: schConfig
+    };
+    var snapshot = JSON.stringify([payload.slots, payload.plans, payload.periodConfig]);
+    schSaving = true;
+    schStatus('กำลังบันทึกตาราง ' + cls + '...');
+    callServerSafe_('saveMasterScheduleData', [JSON.parse(JSON.stringify(payload))], function(result) {
+      schSaving = false;
+      if (schLoadedKey !== key) return;
+      if (!result || result.status !== 'success') { schStatus('บันทึกไม่สำเร็จ กรุณาลองใหม่', true); return; }
+      schRevision = result.revision;
+      if (snapshot === JSON.stringify([globalMasterSchedule.filter(function(s) { return s.className === cls; }), getSubjectsForClass_(cls), schConfig])) {
+        delete schDirtyClasses[cls];
+        schConfigDirty = false;
+      }
+      schSyncDirtySaveButton_();
+      schStatus('✅ บันทึก ' + cls + ' แล้ว • ฉบับที่ ' + schRevision + (Object.keys(schDirtyClasses).length ? ' • ยังไม่บันทึก: ' + Object.keys(schDirtyClasses).join(', ') : ''));
+    }, function(error) {
+      schSaving = false;
+      schStatus('บันทึกไม่สำเร็จ: ' + error.message, true);
+    });
+  }
+
+  function saveAllDirtySchedules() {
+    if (!schReady() || schSaving) return;
+    var queue = Object.keys(schDirtyClasses);
+    if (!queue.length) return alert('ไม่มีห้องที่ค้างบันทึกครับ');
+    var total = queue.length, done = 0, key = schLoadedKey;
+    schSaving = true;
+    function next() {
+      if (!queue.length || schLoadedKey !== key) {
+        schSaving = false;
+        schConfigDirty = false;
+        schSyncDirtySaveButton_();
+        schStatus('✅ บันทึกครบทั้ง ' + done + '/' + total + ' ห้องเรียบร้อย • ฉบับที่ ' + schRevision);
+        alert('✅ บันทึกตารางครบทุกห้อง (' + done + ' ห้อง) ลง Google Sheets เรียบร้อยแล้วครับ');
+        return;
+      }
+      var cls = queue.shift();
+      schStatus('กำลังบันทึกห้อง ' + cls + ' (' + (done + 1) + '/' + total + ')...');
+      var payload = {
+        year: schElement('schYearSelect').value,
+        term: schElement('schTermSelect').value,
+        className: cls,
+        revision: schRevision,
+        slots: globalMasterSchedule.filter(function(s) { return s.className === cls; }),
+        plans: getSubjectsForClass_(cls),
+        periodConfig: schConfig
+      };
+      callServerSafe_('saveMasterScheduleData', [JSON.parse(JSON.stringify(payload))], function(res) {
+        if (!res || res.status !== 'success') {
+          schSaving = false;
+          schStatus('บันทึก ' + cls + ' ไม่สำเร็จ', true);
+          return;
+        }
+        schRevision = res.revision;
+        delete schDirtyClasses[cls];
+        done++;
+        schSyncDirtySaveButton_();
+        next();
+      }, function(err) {
+        schSaving = false;
+        schStatus('บันทึก ' + cls + ' ไม่สำเร็จ: ' + err.message, true);
+      });
+    }
+    next();
+  }
+
+  // ==================== DIALOGS: EDIT SLOT / PLANS / SCHOOL ACTIVITY PIN / CONFIG ====================
+  function schDialog(title, content, save) {
+    schElement('schDialogTitle').textContent = title;
+    schElement('schDialogContent').innerHTML = content;
+    schElement('schDialogSave').onclick = save;
+    schElement('schDialog').classList.remove('hidden');
+  }
+  function schCloseDialog() { schElement('schDialog').classList.add('hidden'); }
+
+  function schTeacherOptions(selected) {
+    var list = ['-'].concat(globalTeachersList || []);
+    if (selected && list.indexOf(selected) < 0 && selected !== '-') list.push(selected);
+    return list.map(function(t) {
+      return '<option value="' + schEscape(t) + '"' + (t === selected ? ' selected' : '') + '>' + (t === '-' ? 'ยังไม่ระบุครู' : schEscape(t)) + '</option>';
+    }).join('');
+  }
+
+  function schEditSlot(index, day, period) {
+    if (!schReady()) return;
+    var slot = index >= 0 ? globalMasterSchedule[index] : null;
+    var plans = getSubjectsForClass_(schClass());
+    schSlotTarget = {
+      day: slot ? SCH_DAYS.findIndex(function(d) { return d.key === slot.day; }) : day,
+      period: slot ? slot.period : period
+    };
+    var chosen = plans.find(function(p) { return p.code === (slot ? slot.subjectCode : schSelectedCode); }) || plans[0];
+    if (!chosen) return;
+    schDialog('แก้ไขคาบ ' + schClass() + ' • วัน' + SCH_DAYS[schSlotTarget.day].label + ' คาบที่ ' + schSlotTarget.period,
+      '<label>รายวิชา / กิจกรรม / ซ่อมเสริม<select id="schSlotSubject" onchange="schSlotSubjectChanged()">' +
+        plans.map(function(p) {
+          var meta = SchoolSchedule.classifyPlan(p);
+          return '<option value="' + schEscape(p.code) + '"' + (p.code === chosen.code ? ' selected' : '') + '>' +
+            schEscape(p.name) + (meta.hasCredit ? '' : ' [' + meta.creditLabel + ']') + '</option>';
+        }).join('') +
+      '</select></label>' +
+      '<label>ครูผู้สอน<select id="schSlotTeacher">' + schTeacherOptions(slot ? slot.teacher : chosen.teacher) + '</select></label>' +
+      '<label>ห้องพิเศษ (เว้นว่าง = ห้องประจำชั้น)<input id="schSlotRoom" value="' + schEscape(slot ? slot.room : chosen.room) + '"></label>' +
+      '<label class="flex items-center gap-2 cursor-pointer mt-3"><input type="checkbox" id="schSlotLocked"' + (!slot || slot.isLocked ? ' checked' : '') + '> <span>🔒 ล็อกคาบนี้ (ห้ามเคลื่อนย้ายเมื่อกดจัดตารางอัตโนมัติ)</span></label>',
+      function() {
+        if (schPlaceSubject(schElement('schSlotSubject').value, schSlotTarget.day, schSlotTarget.period, {
+          teacher: schElement('schSlotTeacher').value,
+          room: SchoolSchedule.clean(schElement('schSlotRoom').value),
+          isLocked: schElement('schSlotLocked').checked
+        })) schCloseDialog();
+      });
+  }
+
+  function schSlotSubjectChanged() {
+    var p = getSubjectsForClass_(schClass()).find(function(x) { return x.code === schElement('schSlotSubject').value; });
+    if (p) {
+      schElement('schSlotTeacher').innerHTML = schTeacherOptions(p.teacher);
+      schElement('schSlotRoom').value = p.room || '';
+    }
+  }
+
+  function schFillTeacherInputs() {
+    var teacher = schElement('schBulkTeacher').value;
+    if (!teacher || teacher === '-') return alert('กรุณาเลือกครูที่จะใช้กับทั้งห้องครับ');
+    schBulkTeacherValue = teacher;
+    getSubjectsForClass_(schClass()).forEach(function(_, index) {
+      if (schElement('schTeacher' + index)) schElement('schTeacher' + index).value = teacher;
+    });
+    schElement('schBulkTeacherNotice').textContent = '✅ เมื่อกดบันทึก จะใช้ครู "' + teacher + '" กับทุกวิชาและคาบที่จัดไว้ในห้องนี้';
+  }
+
+  function schUpdatePlanSumModal_() {
+    var plans = getSubjectsForClass_(schClass());
+    var cap = SCH_PERIODS.filter(function(p) { return !p.isLunch; }).length * SCH_DAYS.length;
+    var acad = 0, act = 0, rem = 0;
+    plans.forEach(function(p, i) {
+      var v = Number((schElement('schQuota' + i) && schElement('schQuota' + i).value) || 0);
+      var meta = SchoolSchedule.classifyPlan(p);
+      if (meta.category === 'REMEDIAL') rem += v;
+      else if (meta.category === 'ACTIVITY') act += v;
+      else acad += v;
+    });
+    var tot = acad + act + rem;
+    var el = schElement('schPlanModalSum');
+    if (el) {
+      el.className = 'rounded-lg px-3 py-2 text-xs font-extrabold ' + (tot === cap ? 'bg-emerald-50 text-emerald-900 border border-emerald-200' : 'bg-amber-50 text-amber-900 border border-amber-200');
+      el.textContent = 'รวมแผนทั้งหมด: ' + tot + ' / ' + cap + ' คาบ (วิชาการ ' + acad + ' • กิจกรรมพัฒนาผู้เรียน ' + act + ' • ซ่อมเสริม ' + rem + ')';
+    }
+  }
+
+  function schApplyPlanChanges_(cls, oldPlans, newPlans, forceTeacher) {
+    globalMasterSchedule.forEach(function(slot) {
+      if (slot.className !== cls) return;
+      var old = oldPlans.find(function(plan) { return plan.code === slot.subjectCode; });
+      var next = newPlans.find(function(plan) { return plan.code === slot.subjectCode; });
+      if (!next) return;
+      if (forceTeacher || !slot.teacher || slot.teacher === '-' || (old && slot.teacher === old.teacher)) slot.teacher = next.teacher;
+      if (!slot.room || (old && (slot.room || '') === (old.room || ''))) slot.room = next.room || '';
+      var meta = SchoolSchedule.classifyPlan(next);
+      slot.category = meta.category;
+      slot.hasCredit = meta.hasCredit;
+      slot.evalType = meta.evalType;
+    });
+  }
+
+  function schEditPlans() {
+    if (!schReady() || schViewMode !== 'class') return;
+    var plans = getSubjectsForClass_(schClass());
+    schBulkTeacherValue = '';
+    schDialog('แผนคาบต่อสัปดาห์ ' + schClass() + ' (วิชาการ • กิจกรรมพัฒนาผู้เรียน • ซ่อมเสริม ผ/มผ)',
+      '<div id="schPlanModalSum" class="mb-2"></div>' +
+      '<div class="border border-slate-200 rounded-xl p-3 my-2 bg-slate-50">' +
+        '<div class="flex flex-wrap items-end gap-2">' +
+          '<label class="flex-1 min-w-[200px] !m-0">กำหนดครูประจำชั้นให้ทุกวิชาในห้องนี้<select id="schBulkTeacher">' + schTeacherOptions('-') + '</select></label>' +
+          '<button type="button" onclick="schFillTeacherInputs()" class="sch-action">ใช้ครูนี้ทั้งห้อง</button>' +
+        '</div>' +
+        '<p id="schBulkTeacherNotice" class="mt-1 !text-[11px]">หากมีครูผู้สอนหลายท่าน ให้เลือกแยกครูรายวิชาในตารางด้านล่างได้เลย (ตั้งจำนวนคาบเป็น 0 หากไม่จัดลงตาราง)</p>' +
+      '</div>' +
+      '<div class="overflow-x-auto border border-slate-200 rounded-xl">' +
+        '<table class="sch-plan-table"><thead class="bg-slate-50"><tr><th>รายวิชา / กิจกรรม</th><th>ประเภท / หน่วยกิต</th><th>คาบ/สัปดาห์</th><th>ครูผู้สอน</th><th>ห้องพิเศษ</th></tr></thead><tbody>' +
+        plans.map(function(p, i) {
+          var meta = SchoolSchedule.classifyPlan(p);
+          var badge = meta.category === 'REMEDIAL'
+            ? '<span class="rounded-full bg-orange-100 text-orange-900 px-2 py-0.5 text-[10.5px] font-bold">ซ่อมเสริม • ไม่มีหน่วยกิต (ผ/มผ)</span>'
+            : (meta.category === 'ACTIVITY'
+              ? '<span class="rounded-full bg-emerald-100 text-emerald-900 px-2 py-0.5 text-[10.5px] font-bold">กิจกรรมฯ • ไม่มีหน่วยกิต (ผ/มผ)</span>'
+              : '<span class="rounded-full bg-sky-100 text-sky-900 px-2 py-0.5 text-[10.5px] font-bold">' + schEscape(meta.creditLabel) + '</span>');
+          return '<tr><td class="font-bold text-slate-800">' + schEscape(p.name) + '<div class="text-[10px] text-slate-400">' + schEscape(p.code) + '</div></td>' +
+            '<td>' + badge + '</td>' +
+            '<td><input type="number" min="0" max="40" id="schQuota' + i + '" value="' + p.weeklyPeriods + '" oninput="schUpdatePlanSumModal_()"></td>' +
+            '<td><select id="schTeacher' + i + '">' + schTeacherOptions(p.teacher) + '</select></td>' +
+            '<td><input id="schRoom' + i + '" value="' + schEscape(p.room) + '" placeholder="เช่น ห้องคอมฯ"></td></tr>';
+        }).join('') +
+        '</tbody></table>' +
+      '</div>' +
+      '<div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 grid grid-cols-1 sm:grid-cols-4 gap-2">' +
+        '<div class="sm:col-span-4 text-xs font-extrabold text-emerald-900">➕ เพิ่มกิจกรรมพัฒนาผู้เรียน / ซ่อมเสริมเพิ่มเติม (ไม่มีหน่วยกิต • ประเมิน ผ/มผ)</div>' +
+        '<label class="!m-0 sm:col-span-2">ชื่อกิจกรรม / ซ่อมเสริมใหม่<input id="schNewPlanName" placeholder="เช่น ซ่อมเสริมภาษาไทย, ลดเวลาเรียนเพิ่มเวลารู้"></label>' +
+        '<label class="!m-0">หมวดหมู่<select id="schNewPlanCat"><option value="REMEDIAL">ซ่อมเสริม (ไม่มีหน่วยกิต • ผ/มผ)</option><option value="ACTIVITY">กิจกรรมพัฒนาผู้เรียน (ไม่มีหน่วยกิต • ผ/มผ)</option><option value="ACADEMIC">รายวิชาเพิ่มเติม</option></select></label>' +
+        '<label class="!m-0">คาบ/สัปดาห์<input id="schNewPlanPeriods" type="number" min="1" max="10" value="1"></label>' +
+      '</div>',
+      function() {
+        var result = plans.map(function(p, i) {
+          return Object.assign({}, p, {
+            weeklyPeriods: Number(schElement('schQuota' + i).value),
+            teacher: schElement('schTeacher' + i).value,
+            room: SchoolSchedule.clean(schElement('schRoom' + i).value)
+          });
+        });
+        if (result.some(function(p) { return !Number.isInteger(p.weeklyPeriods) || p.weeklyPeriods < 0 || p.weeklyPeriods > 40; })) {
+          return alert('จำนวนคาบต้องเป็นจำนวนเต็ม 0–40 ครับ');
+        }
+        var added = schElement('schNewPlanName').value.trim();
+        if (added) {
+          if (result.some(function(p) { return p.name === added; })) return alert('มีชื่อวิชานี้ในแผนแล้วครับ');
+          var newCat = schElement('schNewPlanCat').value;
+          var newPer = Math.max(1, Math.min(10, Number(schElement('schNewPlanPeriods').value) || 1));
+          var prefix = newCat === 'REMEDIAL' ? 'ACT-REMEDIAL-' : (newCat === 'ACTIVITY' ? 'ACT-CUSTOM-' : 'CUSTOM-');
+          result.push({
+            code: prefix + Date.now(),
+            name: added,
+            weeklyPeriods: newPer,
+            teacher: schBulkTeacherValue || schHomeroom[schClass()] || '-',
+            room: '',
+            credit: newCat === 'ACADEMIC' ? '' : '-',
+            type: newCat === 'REMEDIAL' ? 'ซ่อมเสริม' : (newCat === 'ACTIVITY' ? 'กิจกรรมพัฒนาผู้เรียน' : 'เพิ่มเติม'),
+            category: newCat,
+            hasCredit: newCat === 'ACADEMIC',
+            evalType: newCat === 'ACADEMIC' ? 'GRADE' : 'PASS_FAIL'
+          });
+        }
+        schApplyPlanChanges_(schClass(), plans, result, !!schBulkTeacherValue);
+        schPlans[schClass()] = result;
+        schMarkDirty(schClass());
+        schInvalidate();
+        populateScheduleFilters();
+        renderScheduleGrid();
+        schCloseDialog();
+      });
+    schUpdatePlanSumModal_();
+  }
+
+  function schOpenSchoolActivityPin() {
+    if (!schReady()) return;
+    var allClasses = getAllScheduleClasses_();
+    var validP = SCH_PERIODS.filter(function(p) { return !p.isLunch; });
+    schDialog('📌 ปักหมุดและล็อกคาบกิจกรรม / ซ่อมเสริมพร้อมกันทั้งโรงเรียน',
+      '<p class="mb-2">กำหนดคาบที่ทุกชั้นเรียนทำพร้อมกัน เช่น <strong>ลูกเสือ-เนตรนารี (พุธ คาบ 6)</strong>, <strong>ชุมนุม (ศุกร์ คาบ 6)</strong> หรือ <strong>ซ่อมเสริม</strong> ระบบจะวางลงทุกห้องและ <strong>ล็อก 🔒 ห้ามเคลื่อนย้าย</strong> ให้อัตโนมัติก่อนจัดตาราง</p>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+        '<label>เลือกกิจกรรม / ซ่อมเสริม (ไม่มีหน่วยกิต • ผ/มผ)<select id="schPinActCode">' +
+          SchoolSchedule.SPECIAL_CATALOG.map(function(a) {
+            return '<option value="' + a.code + '">' + schEscape(a.name) + ' (' + (a.category === 'REMEDIAL' ? 'ซ่อมเสริม • ผ/มผ' : 'กิจกรรมฯ • ผ/มผ') + ')</option>';
+          }).join('') +
+        '</select></label>' +
+        '<label>วัน<select id="schPinDay">' +
+          SCH_DAYS.map(function(d) { return '<option value="' + d.key + '">วัน' + d.label + '</option>'; }).join('') +
+        '</select></label>' +
+        '<label>คาบที่<select id="schPinPeriod">' +
+          validP.map(function(p, idx) { return '<option value="' + p.p + '"' + (idx === validP.length - 1 ? ' selected' : '') + '>คาบ ' + p.p + ' (' + p.time + ')</option>'; }).join('') +
+        '</select></label>' +
+      '</div>' +
+      '<div class="mt-3"><div class="text-xs font-bold text-slate-700 mb-1.5">เลือกชั้นเรียนที่ต้องการปักหมุดและล็อกคาบนี้:</div>' +
+      '<div class="flex flex-wrap gap-2">' +
+        allClasses.map(function(c) {
+          var isPrimary = c.indexOf('ป.') === 0;
+          return '<label class="!m-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 cursor-pointer">' +
+            '<input type="checkbox" class="sch-pin-cls" value="' + schEscape(c) + '"' + (isPrimary ? ' checked' : '') + '> <span>' + schEscape(c) + '</span></label>';
+        }).join('') +
+      '</div></div>',
+      function() {
+        var actCode = schElement('schPinActCode').value;
+        var day = schElement('schPinDay').value;
+        var period = String(schElement('schPinPeriod').value);
+        var chosenClasses = Array.from(document.querySelectorAll('.sch-pin-cls:checked')).map(function(cb) { return cb.value; });
+        if (!chosenClasses.length) return alert('กรุณาเลือกอย่างน้อย 1 ห้องเรียนครับ');
+        var actDef = SchoolSchedule.SPECIAL_CATALOG.find(function(a) { return a.code === actCode; });
+        if (!actDef) return;
+
+        chosenClasses.forEach(function(cls) {
+          var plans = getSubjectsForClass_(cls);
+          var plan = plans.find(function(p) { return p.code === actCode; });
+          if (!plan) {
+            plan = {
+              code: actDef.code, name: actDef.name, weeklyPeriods: 1,
+              teacher: schHomeroom[cls] || '-', room: '', credit: '-',
+              category: actDef.category, hasCredit: false, evalType: 'PASS_FAIL'
+            };
+            plans.push(plan);
+            schPlans[cls] = plans;
+          }
+          if (Number(plan.weeklyPeriods || 0) < 1) plan.weeklyPeriods = 1;
+          globalMasterSchedule = globalMasterSchedule.filter(function(s) {
+            return !(s.className === cls && s.day === day && String(s.period) === period);
+          });
+          globalMasterSchedule.push({
+            className: cls, day: day, period: period,
+            subjectCode: plan.code, subjectName: plan.name,
+            teacher: plan.teacher || schHomeroom[cls] || '-',
+            room: plan.room || '',
+            category: actDef.category, hasCredit: false, evalType: 'PASS_FAIL',
+            isLocked: true
+          });
+          schDirtyClasses[cls] = true;
+        });
+        schSyncDirtySaveButton_();
+        schInvalidate();
+        renderScheduleGrid();
+        schCloseDialog();
+        alert('📌 ปักหมุดและล็อก 🔒 "' + actDef.name + '" วัน' + day + ' คาบ ' + period + ' ให้ทั้ง ' + chosenClasses.length + ' ห้องเรียบร้อยแล้วครับ!');
+      });
+  }
+
+  function schEditConfig() {
+    if (!schReady()) return;
+    var fields = [
+      ['periodsPerDay', 'คาบต่อวัน (1–8)', 'number'],
+      ['minutes', 'นาทีต่อคาบ (20–120)', 'number'],
+      ['start', 'เริ่มเรียน (เช่น 08:30)', 'time'],
+      ['lunchStart', 'เริ่มพักกลางวัน', 'time'],
+      ['lunchEnd', 'สิ้นสุดพักกลางวัน', 'time'],
+      ['weeks', 'สัปดาห์เรียนต่อปี', 'number'],
+      ['workloadMin', 'เกณฑ์ภาระงานครูขั้นต่ำ (คาบ/สัปดาห์)', 'number'],
+      ['workloadMax', 'เกณฑ์ภาระงานครูสูงสุด (คาบ/สัปดาห์)', 'number'],
+      ['maxConsecutive', 'เตือนเมื่อสอนติดกันเกิน (คาบ)', 'number']
+    ];
+    schDialog('ตั้งค่าเวลาเรียน & เกณฑ์ภาระงานครู',
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+      fields.map(function(f) {
+        return '<label class="!m-0">' + f[1] + '<input id="schConfig_' + f[0] + '" type="' + f[2] + '" value="' + schEscape(schConfig[f[0]]) + '"></label>';
+      }).join('') +
+      '</div>' +
+      '<label>ห้อง/พื้นที่อนุญาตใช้ร่วมกันได้ไม่ชนเวลา (คั่นด้วยจุลภาค)<input id="schSharedRooms" value="' + schEscape((schConfig.sharedRooms || []).join(', ')) + '" placeholder="เช่น สนามกีฬา, หอประชุม, โดม"></label>',
+      function() {
+        try {
+          var cfg = Object.assign({}, schConfig);
+          fields.forEach(function(f) { cfg[f[0]] = f[2] === 'number' ? Number(schElement('schConfig_' + f[0]).value) : schElement('schConfig_' + f[0]).value; });
+          cfg.sharedRooms = schElement('schSharedRooms').value.split(',').map(SchoolSchedule.clean).filter(Boolean);
+          var per = SchoolSchedule.periods(cfg);
+          var valid = per.filter(function(p) { return !p.isLunch; }).map(function(p) { return p.p; });
+          if (globalMasterSchedule.some(function(s) { return valid.indexOf(String(s.period)) < 0; })) {
+            return alert('มีคาบที่ลงไว้นอกจำนวนคาบใหม่ กรุณาลบหรือย้ายคาบเหล่านั้นก่อนลดจำนวนคาบครับ');
+          }
+          schConfig = cfg;
+          SCH_PERIODS = per;
+          if (schElement('schWlMin')) schElement('schWlMin').value = cfg.workloadMin || 18;
+          if (schElement('schWlMax')) schElement('schWlMax').value = cfg.workloadMax || 25;
+          if (schElement('schWlConsec')) schElement('schWlConsec').value = cfg.maxConsecutive || 4;
+          schConfigDirty = true;
+          schMarkDirty(schClass());
+          schInvalidate();
+          renderScheduleGrid();
+          if (schViewMode === 'workload') renderWorkloadTab();
+          schCloseDialog();
+        } catch (error) { alert(error.message); }
+      });
+  }
+
+  // ==================== TAB 3: WORKLOAD RENDERER & PRINT ====================
+  function onWorkloadThresholdChange() {
+    schConfig.workloadMin = Math.max(1, Number(schElement('schWlMin').value) || 18);
+    schConfig.workloadMax = Math.max(schConfig.workloadMin, Number(schElement('schWlMax').value) || 25);
+    schConfig.maxConsecutive = Math.max(1, Number(schElement('schWlConsec').value) || 4);
+    schConfigDirty = true;
+    renderWorkloadTab();
+  }
+
+  function renderWorkloadTab() {
+    var kpiEl = schElement('schWorkloadKpis');
+    var tbody = schElement('schWorkloadTableBody');
+    if (!kpiEl || !tbody) return;
+    var wl = SchoolSchedule.analyzeWorkload(globalMasterSchedule, globalTeachersList, schPlans, schConfig);
+    var s = wl.summary;
+    kpiEl.innerHTML =
+      '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3"><div class="text-slate-500 font-bold">ครูทั้งหมดในระบบ</div><div class="text-xl font-extrabold text-slate-900 mt-0.5">' + s.totalTeachers + ' คน</div><div class="text-[11px] text-slate-500">รวม ' + s.totalSlots + ' คาบสอน/สัปดาห์</div></div>' +
+      '<div class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3"><div class="text-indigo-700 font-bold">ภาระงานเฉลี่ย</div><div class="text-xl font-extrabold text-indigo-900 mt-0.5">' + s.avgLoad + ' คาบ/สัปดาห์</div><div class="text-[11px] text-indigo-700">เกณฑ์ ' + wl.thresholds.min + '–' + wl.thresholds.max + ' คาบ (เหมาะสม ' + s.okCount + ' คน)</div></div>' +
+      '<div class="rounded-xl border border-rose-200 bg-rose-50/70 p-3"><div class="text-rose-700 font-bold">🔴 โหลดเกินเกณฑ์ (&gt;' + wl.thresholds.max + ')</div><div class="text-xl font-extrabold text-rose-800 mt-0.5">' + s.overCount + ' คน</div><div class="text-[11px] text-rose-700">สอนติดกันเกินเกณฑ์ ' + s.consecWarnCount + ' คน</div></div>' +
+      '<div class="rounded-xl border border-amber-200 bg-amber-50/70 p-3"><div class="text-amber-800 font-bold">🟡 ต่ำกว่าเกณฑ์ (&lt;' + wl.thresholds.min + ')</div><div class="text-xl font-extrabold text-amber-900 mt-0.5">' + s.underCount + ' คน</div><div class="text-[11px] text-amber-800">ช่วยรับสอนแทนหรือเกลี่ยคาบได้</div></div>';
+
+    var q = (schElement('schWlSearch') ? schElement('schWlSearch').value : '').trim().toLowerCase();
+    var flt = schElement('schWlStatusFilter') ? schElement('schWlStatusFilter').value : 'ALL';
+    var filtered = wl.rows.filter(function(r) {
+      if (q && r.teacher.toLowerCase().indexOf(q) < 0) return false;
+      if (flt === 'OVER') return r.status === 'OVER';
+      if (flt === 'UNDER') return r.status === 'UNDER' || r.status === 'IDLE';
+      if (flt === 'OK') return r.status === 'OK';
+      if (flt === 'CONSEC') return r.consecWarn;
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="14" class="py-8 text-slate-400 font-bold">ไม่พบข้อมูลครูตามเงื่อนไขที่เลือก</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(function(r) {
+      var stBadge = r.status === 'OVER'
+        ? '<span class="rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 font-extrabold">🔴 โหลดเกิน</span>'
+        : (r.status === 'OK'
+          ? '<span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-extrabold">🟢 เหมาะสม</span>'
+          : '<span class="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-extrabold">🟡 ต่ำกว่าเกณฑ์</span>');
+      var consecCls = r.consecWarn ? 'text-rose-700 font-extrabold bg-rose-50' : 'text-slate-700';
+      return '<tr class="hover:bg-slate-50">' +
+        '<td class="py-2.5 px-3 text-left font-bold text-slate-800">' + schEscape(r.teacher) +
+          '<div class="text-[10px] font-normal text-slate-500">' + (r.classes.length ? 'สอน: ' + schEscape(r.classes.join(', ')) : 'ยังไม่มีคาบสอน') + '</div></td>' +
+        '<td class="py-2 px-2 font-bold text-sky-900 bg-sky-50/30">' + r.academic + '</td>' +
+        '<td class="py-2 px-2 font-bold text-emerald-800 bg-emerald-50/30">' + r.activity + '</td>' +
+        '<td class="py-2 px-2 font-bold text-orange-800 bg-orange-50/30">' + r.remedial + '</td>' +
+        '<td class="py-2 px-2 font-extrabold text-indigo-900 bg-indigo-50/40 text-sm">' + r.total + '</td>' +
+        SCH_DAYS.map(function(d) {
+          var v = r.byDay[d.key] || 0;
+          return '<td class="py-2 px-1.5 ' + (v >= 5 ? 'font-extrabold text-rose-700 bg-rose-50/50' : 'text-slate-700') + '">' + v + '</td>';
+        }).join('') +
+        '<td class="py-2 px-2 ' + consecCls + '">' + r.maxConsecutive + (r.consecWarn ? ' ⚠️' : '') + '</td>' +
+        '<td class="py-2 px-2 font-semibold text-slate-600">' + r.freePeriods + '</td>' +
+        '<td class="py-2 px-2">' + stBadge + '</td>' +
+        '<td class="py-2 px-2"><button type="button" onclick="jumpToTeacherSchedule(\'' + schEscape(r.teacher) + '\')" class="rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 px-2.5 py-1 font-bold">ดูตาราง</button></td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function printWorkloadReport() {
+    if (!schReady()) return;
+    var wl = SchoolSchedule.analyzeWorkload(globalMasterSchedule, globalTeachersList, schPlans, schConfig);
+    var yr = schElement('schYearSelect').value, tm = schElement('schTermSelect').value;
+    var schoolName = (schSchool && schSchool.schoolName) || (window.globalSchoolSettings && window.globalSchoolSettings.schoolName) || '';
+    var acadHead = (schSchool && schSchool.academicHead) || (window.globalSchoolSettings && window.globalSchoolSettings.academicHead) || '................................................';
+    var director = (schSchool && schSchool.director) || (window.globalSchoolSettings && window.globalSchoolSettings.director) || '................................................';
+
+    var win = window.open('', '_blank', 'width=1100,height=800');
+    if (!win) return alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อพิมพ์รายงาน');
+    var rowsHtml = wl.rows.map(function(r, idx) {
+      var st = r.status === 'OVER' ? 'โหลดเกินเกณฑ์' : (r.status === 'OK' ? 'เหมาะสม' : 'ต่ำกว่าเกณฑ์');
+      return '<tr><td>' + (idx + 1) + '</td><td style="text-align:left;font-weight:700;">' + schEscape(r.teacher) + '</td>' +
+        '<td>' + r.academic + '</td><td>' + r.activity + '</td><td>' + r.remedial + '</td><td style="font-weight:800;">' + r.total + '</td>' +
+        SCH_DAYS.map(function(d) { return '<td>' + (r.byDay[d.key] || 0) + '</td>'; }).join('') +
+        '<td>' + r.maxConsecutive + '</td><td>' + r.freePeriods + '</td><td>' + st + '</td>' +
+        '<td style="text-align:left;font-size:10px;">' + schEscape(r.classes.join(', ') || '-') + '</td></tr>';
+    }).join('');
+    win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สรุปภาระงานสอนครู</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">' +
+      '<style>@page{size:A4 landscape;margin:12mm}body{font-family:"Sarabun",sans-serif;font-size:12px;color:#0f172a}h2{text-align:center;margin:0 0 4px;font-size:16px}p.sub{text-align:center;margin:0 0 12px;font-size:12px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #334155;padding:5px 4px;text-align:center}th{background:#eef2ff;font-weight:700}.sig{margin-top:24px;width:100%;border:none}.sig td{border:none;padding-top:24px}</style></head><body>' +
+      '<h2>รายงานสรุปภาระงานสอนของครูผู้สอน ' + schEscape(schoolName) + '</h2>' +
+      '<p class="sub">ปีการศึกษา ' + schEscape(yr) + ' ภาคเรียนที่ ' + schEscape(tm) + ' • เกณฑ์ภาระงาน ' + wl.thresholds.min + '–' + wl.thresholds.max + ' คาบ/สัปดาห์ • หมายเหตุ: กิจกรรมพัฒนาผู้เรียนและซ่อมเสริมไม่มีหน่วยกิต (ประเมิน ผ/มผ)</p>' +
+      '<table><thead><tr><th>ที่</th><th>ชื่อ-สกุลครูผู้สอน</th><th>วิชาการ</th><th>กิจกรรมฯ<br>(ผ/มผ)</th><th>ซ่อมเสริม<br>(ผ/มผ)</th><th>รวม/สัปดาห์</th><th>จ.</th><th>อ.</th><th>พ.</th><th>พฤ.</th><th>ศ.</th><th>ติดกันสูงสุด</th><th>คาบว่าง</th><th>สถานะ</th><th>ชั้นเรียนที่สอน</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+      '<table class="sig"><tr><td style="width:50%;">ลงชื่อ......................................................<br>(' + schEscape(acadHead) + ')<br>หัวหน้างานวิชาการ</td><td style="width:50%;">ลงชื่อ......................................................<br>(' + schEscape(director) + ')<br>ผู้อำนวยการ' + schEscape(schoolName) + '</td></tr></table>' +
+      '</body></html>');
+    win.document.close();
+    setTimeout(function() { win.focus(); win.print(); }, 500);
+  }
+
+  // ==================== OFFICIAL A4 TIMETABLE PRINTING (CLASS / TEACHER / BATCH) ====================
+  function buildOfficialTimetablePageHtml_(mode, target) {
+    var yr = schElement('schYearSelect').value, tm = schElement('schTermSelect').value;
+    var schoolName = (schSchool && schSchool.schoolName) || (window.globalSchoolSettings && window.globalSchoolSettings.schoolName) || '';
+    var acadHead = (schSchool && schSchool.academicHead) || (window.globalSchoolSettings && window.globalSchoolSettings.academicHead) || '................................................';
+    var director = (schSchool && schSchool.director) || (window.globalSchoolSettings && window.globalSchoolSettings.director) || '................................................';
+    var ownSlots = globalMasterSchedule.filter(function(s) {
+      return mode === 'class' ? s.className === target : s.teacher === target;
+    });
+
+    var hr = mode === 'class' ? (schHomeroom[target] || '................................................') : target;
+    var teacherLabel = /^ครู/.test(String(target || '')) ? target : ('ครู' + target);
+    var headingTitle = mode === 'class' ? ('ตารางเรียน ชั้น ' + target) : ('ตารางสอน ' + teacherLabel);
+    var subInfo = 'ปีการศึกษา ' + yr + ' ภาคเรียนที่ ' + tm +
+      (mode === 'class' ? (' • ครูประจำชั้น: ' + hr) : (' • รวมภาระงานสอน ' + ownSlots.length + ' คาบ/สัปดาห์'));
+
+    var gridHtml = '<table class="tt-grid"><thead><tr><th style="width:74px;">วัน / คาบ</th>';
+    SCH_PERIODS.forEach(function(p) {
+      gridHtml += '<th>' + (p.isLunch ? 'พักกลางวัน' : 'คาบ ' + schEscape(p.p)) + '<div style="font-size:9.5px;font-weight:400;">' + schEscape(p.time) + '</div></th>';
+    });
+    gridHtml += '</tr></thead><tbody>';
+
+    SCH_DAYS.forEach(function(day) {
+      gridHtml += '<tr><th class="day-col">' + day.label + '</th>';
+      SCH_PERIODS.forEach(function(p) {
+        if (p.isLunch) { gridHtml += '<td class="lunch-cell">พักกลางวัน</td>'; return; }
+        var slots = ownSlots.filter(function(s) { return s.day === day.key && String(s.period) === p.p; });
+        if (!slots.length) {
+          gridHtml += '<td class="empty-cell">' + (mode === 'teacher' ? 'ว่าง' : '-') + '</td>';
+          return;
+        }
+        var inner = slots.map(function(s) {
+          var meta = SchoolSchedule.classifyPlan(s);
+          var tag = !meta.hasCredit ? '<div class="pf-tag">' + (meta.category === 'REMEDIAL' ? 'ซ่อมเสริม • ผ/มผ' : 'กิจกรรมฯ • ผ/มผ') + '</div>' : '';
+          return '<div class="slot-box cat-' + meta.category.toLowerCase() + '">' +
+            '<div class="sub-name">' + schEscape(s.subjectName) + '</div>' +
+            '<div class="sub-meta">' + schEscape(mode === 'class' ? (s.teacher || '-') : s.className) + (s.room ? ' (' + schEscape(s.room) + ')' : '') + '</div>' +
+            tag + '</div>';
+        }).join('');
+        gridHtml += '<td>' + inner + '</td>';
+      });
+      gridHtml += '</tr>';
+    });
+    gridHtml += '</tbody></table>';
+
+    // Build subject summary table (clearly marking ไม่มีหน่วยกิต (ผ/มผ) for Activities & Remedial)
+    var sumMap = {};
+    var plans = mode === 'class' ? getSubjectsForClass_(target) : [];
+    ownSlots.forEach(function(s) {
+      var k = (s.subjectCode || s.subjectName) + '|' + (mode === 'class' ? (s.teacher || '-') : s.className);
+      if (!sumMap[k]) {
+        var plan = plans.find(function(p) { return p.code === s.subjectCode; });
+        var meta = SchoolSchedule.classifyPlan(plan || s);
+        sumMap[k] = {
+          code: s.subjectCode || '-',
+          name: s.subjectName || '-',
+          categoryLabel: meta.label,
+          creditLabel: meta.creditLabel,
+          hasCredit: meta.hasCredit,
+          extra: mode === 'class' ? (s.teacher || '-') : s.className,
+          count: 0
+        };
+      }
+      sumMap[k].count++;
+    });
+    var sumRows = Object.keys(sumMap).map(function(k) { return sumMap[k]; }).sort(function(a, b) {
+      return (a.hasCredit === b.hasCredit ? 0 : (a.hasCredit ? -1 : 1)) || b.count - a.count;
+    });
+    var summaryHtml = '<table class="sum-table"><thead><tr><th>รหัส</th><th>รายวิชา / กิจกรรม</th><th>หมวดหมู่</th><th>หน่วยกิต / การประเมิน</th><th>คาบ/สัปดาห์</th><th>' + (mode === 'class' ? 'ครูผู้สอน' : 'ชั้นเรียน') + '</th></tr></thead><tbody>' +
+      (sumRows.length ? sumRows.map(function(r) {
+        return '<tr><td>' + schEscape(r.code) + '</td><td style="text-align:left;font-weight:700;">' + schEscape(r.name) + '</td>' +
+          '<td>' + schEscape(r.categoryLabel) + '</td>' +
+          '<td style="' + (r.hasCredit ? '' : 'font-weight:700;color:#9a3412;') + '">' + schEscape(r.creditLabel) + '</td>' +
+          '<td style="font-weight:700;">' + r.count + '</td><td>' + schEscape(r.extra) + '</td></tr>';
+      }).join('') : '<tr><td colspan="6">ยังไม่มีคาบเรียน</td></tr>') +
+      '</tbody></table>';
+
+    var sigHtml = '<table class="sig-table"><tr>' +
+      '<td>ลงชื่อ..............................................<br>(' + schEscape(hr) + ')<br>' + (mode === 'class' ? 'ครูประจำชั้น' : 'ครูผู้สอน') + '</td>' +
+      '<td>ลงชื่อ..............................................<br>(' + schEscape(acadHead) + ')<br>หัวหน้างานวิชาการ</td>' +
+      '<td>ลงชื่อ..............................................<br>(' + schEscape(director) + ')<br>ผู้อำนวยการ' + schEscape(schoolName) + '</td>' +
+    '</tr></table>';
+
+    return '<section class="print-page">' +
+      '<div class="hdr"><div class="sc">' + schEscape(schoolName) + '</div><h1>' + schEscape(headingTitle) + '</h1><div class="meta">' + schEscape(subInfo) + '</div></div>' +
+      gridHtml + summaryHtml + sigHtml + '</section>';
+  }
+
+  function openTimetablePrintWindow_(title, pagesHtml) {
+    var win = window.open('', '_blank', 'width=1140,height=820');
+    if (!win) return alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อพิมพ์ตารางครับ');
+    win.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><title>' + schEscape(title) + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">' +
+      '<style>' +
+        '@page{size:A4 landscape;margin:10mm;}' +
+        'body{font-family:"Sarabun",Tahoma,sans-serif;font-size:11.5px;color:#0f172a;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+        '.print-page{page-break-after:always;padding:2px 0;}' +
+        '.print-page:last-child{page-break-after:auto;}' +
+        '.hdr{text-align:center;margin-bottom:8px;}' +
+        '.hdr .sc{font-size:13px;font-weight:700;}' +
+        '.hdr h1{font-size:17px;font-weight:800;margin:2px 0;}' +
+        '.hdr .meta{font-size:11.5px;color:#334155;}' +
+        '.tt-grid{width:100%;border-collapse:collapse;table-layout:fixed;}' +
+        '.tt-grid th,.tt-grid td{border:1px solid #334155;padding:4px 3px;text-align:center;vertical-align:middle;}' +
+        '.tt-grid thead th{background:#e0e7ff;font-weight:700;}' +
+        '.tt-grid .day-col{background:#f1f5f9;font-weight:700;}' +
+        '.lunch-cell{background:#ffedd5;color:#9a3412;font-weight:700;}' +
+        '.empty-cell{color:#94a3b8;font-size:10.5px;}' +
+        '.slot-box{padding:2px;border-radius:4px;}' +
+        '.cat-activity{background:#ecfdf5;}' +
+        '.cat-remedial{background:#fff7ed;}' +
+        '.sub-name{font-weight:700;font-size:11.5px;line-height:1.25;}' +
+        '.sub-meta{font-size:10px;color:#475569;margin-top:1px;}' +
+        '.pf-tag{font-size:9px;font-weight:700;color:#166534;margin-top:1px;}' +
+        '.cat-remedial .pf-tag{color:#9a3412;}' +
+        '.sum-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:10.5px;}' +
+        '.sum-table th,.sum-table td{border:1px solid #64748b;padding:2.5px 5px;text-align:center;}' +
+        '.sum-table th{background:#f8fafc;font-weight:700;}' +
+        '.sig-table{width:100%;border:none;margin-top:14px;font-size:11px;text-align:center;}' +
+        '.sig-table td{width:33.3%;padding-top:16px;line-height:1.45;}' +
+      '</style></head><body>' + pagesHtml + '</body></html>');
+    win.document.close();
+    setTimeout(function() { win.focus(); win.print(); }, 500);
+  }
+
+  function printCurrentSchedule() {
+    if (!schReady()) return;
+    if (schViewMode === 'teacher' && !(schElement('schTeacherFilter') && schElement('schTeacherFilter').value)) {
+      return alert('กรุณาเลือกชื่อครูก่อนพิมพ์ตารางสอนครับ');
+    }
+    var issues = schCheck();
+    var fatal = issues.filter(function(i) { return !i.warning; });
+    if (fatal.length) {
+      if (!confirm('⚠️ พบจุดชนเวลา ' + fatal.length + ' จุด (ดูรายละเอียดในผลการตรวจตาราง)\nต้องการพิมพ์ตารางต่อไปหรือไม่?')) return;
+    }
+    var target = schViewMode === 'teacher' ? schElement('schTeacherFilter').value : schClass();
+    openTimetablePrintWindow_((schViewMode === 'teacher' ? 'ตารางสอน_' : 'ตารางเรียน_') + target, buildOfficialTimetablePageHtml_(schViewMode === 'teacher' ? 'teacher' : 'class', target));
+  }
+
+  function printAllClassSchedules() {
+    if (!schReady()) return;
+    var classes = getAllScheduleClasses_().filter(function(c) {
+      return globalMasterSchedule.some(function(s) { return s.className === c; });
+    });
+    if (!classes.length) return alert('ยังไม่มีข้อมูลตารางเรียนของห้องใดเลยครับ');
+    openTimetablePrintWindow_('ตารางเรียนทุกชั้น', classes.map(function(c) {
+      return buildOfficialTimetablePageHtml_('class', c);
+    }).join(''));
+  }
+
+  function printAllTeacherSchedules() {
+    if (!schReady()) return;
+    var teachers = (globalTeachersList || []).filter(function(t) {
+      return globalMasterSchedule.some(function(s) { return s.teacher === t; });
+    });
+    if (!teachers.length) return alert('ยังไม่มีข้อมูลตารางสอนของครูท่านใดเลยครับ');
+    openTimetablePrintWindow_('ตารางสอนครูทุกคน', teachers.map(function(t) {
+      return buildOfficialTimetablePageHtml_('teacher', t);
+    }).join(''));
+  }
+
+  window.addEventListener('beforeunload', function(event) {
+    if (Object.keys(schDirtyClasses).length || schConfigDirty) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+</script>
